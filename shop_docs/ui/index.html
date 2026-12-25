@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop Docs</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main id="workspace" class="workspace">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">SD</span><div><p class="eyebrow">Workshop tools</p><h1>Shop Docs</h1></div></div>
+      <div class="top-actions"><span id="connection" class="status">Connecting</span><button class="button button-secondary" data-action="analyze">Analyze model</button><button class="button button-primary" data-action="export">Export packet</button></div>
+    </header>
+    <nav class="tabs" aria-label="Shop Docs sections">
+      <button class="tab active" data-tab="parts">Parts</button>
+      <button class="tab" data-tab="materials">Materials</button>
+      <button class="tab" data-tab="cutlist">Cut List</button>
+      <button class="tab" data-tab="book">Build Book</button>
+    </nav>
+    <div id="notice" class="notice" hidden></div>
+    <section id="panel-parts" class="panel active" data-panel="parts">
+      <div class="section-heading"><div><p class="eyebrow">Model inventory</p><h2>Part register</h2></div><span id="part-count" class="count">0 part types</span></div>
+      <section class="editor-section"><div class="section-heading compact"><div><p class="eyebrow">Selection</p><h3 id="focus-title">No component selected</h3></div><span id="focus-status" class="muted">Select a group or component in the model to edit it</span></div>
+        <form id="part-form" class="form-grid">
+          <input type="hidden" name="entity_id">
+          <label>Part name<input name="name" required placeholder="e.g. Left side"></label>
+          <label>Part number<input name="part_number" placeholder="Optional identifier"></label>
+          <label>Material<select name="material_id" id="part-material"><option value="">Unassigned</option></select></label>
+          <p id="part-material-note" class="section-note wide" hidden></p>
+          <label>Length<input name="length" placeholder="Model units"></label>
+          <label>Width<input name="width" placeholder="Model units"></label>
+          <label>Thickness<input name="thickness" placeholder="Model units"></label>
+          <label>Grain direction<input name="grain" placeholder="Optional"></label>
+          <label>Edge treatment<input name="edge_treatment" placeholder="Optional"></label>
+          <label class="wide">Part notes<textarea name="notes" rows="2"></textarea></label>
+          <div class="form-actions wide"><button class="button button-primary" type="submit">Save part data</button></div>
+        </form>
+      </section>
+      <div class="table-wrap"><table><thead><tr><th>Hierarchy</th><th>Part</th><th>Material</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th><th>Data</th><th></th></tr></thead><tbody id="parts-table"></tbody></table><div id="empty-parts" class="empty-state">No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.</div></div>
+      <div id="warnings" class="warnings" hidden></div>
+    </section>
+    <section id="panel-materials" class="panel" data-panel="materials">
+      <div class="section-heading"><div><p class="eyebrow">Reusable catalog</p><h2>Materials</h2><p class="section-note">Catalog entries persist across projects on this workstation.</p></div><div class="inline-actions"><button class="button button-secondary" data-action="import-materials">Import</button><button class="button button-secondary" data-action="export-materials">Export</button><button class="button button-primary" data-action="new-material">Add material</button></div></div>
+      <div class="table-wrap"><table><thead><tr><th>Material</th><th>Type</th><th>Stock size</th><th>Buy unit</th><th></th></tr></thead><tbody id="materials-table"></tbody></table><div id="empty-materials" class="empty-state">Add a material to build your reusable catalog.</div></div>
+    </section>
+    <section id="panel-cutlist" class="panel" data-panel="cutlist">
+      <div class="section-heading"><div><p class="eyebrow">Fabrication and purchasing</p><h2>Cut List</h2></div><div class="cut-list-actions"><div class="cut-buffer-control"><label for="cut-buffer">Cut buffer per cut</label><select id="cut-buffer"><option value="0">None</option><option value="1/8&quot;" selected>1/8 in</option><option value="3/16&quot;">3/16 in</option><option value="1/4&quot;">1/4 in</option><option value="custom">Custom</option></select><input id="custom-cut-buffer" type="text" placeholder="e.g. 5/32 in" hidden><button class="button button-secondary" type="button" data-action="apply-cut-buffer" hidden>Apply</button></div><button class="button button-primary" data-action="export">Export packet</button></div></div>
+      <div class="report-section"><h3>Part list</h3><div class="table-wrap"><table><thead><tr><th>Hierarchy</th><th>Part</th><th>Material</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th><th>Notes</th></tr></thead><tbody id="cut-parts-table"></tbody></table></div></div>
+      <div class="report-section"><h3>Material buy list <span class="inline-note">Suggested quantities use part and stock dimensions; required area is informational. Estimates are heuristic, not optimized cut plans.</span></h3><div class="table-wrap"><table><thead><tr><th>Material</th><th>Required length</th><th>Required area (reference)</th><th>Suggested buy</th><th>Estimate notes</th></tr></thead><tbody id="buy-table"></tbody></table></div></div>
+    </section>
+    <section id="panel-book" class="panel" data-panel="book">
+      <div class="section-heading"><div><p class="eyebrow">Assembly packet</p><h2>Build Book</h2></div><button class="button button-primary" data-action="export">Export PDF + HTML</button></div>
+      <form id="project-form" class="project-form"><label>Project title<input name="title"></label><label>Project notes<textarea name="notes" rows="3"></textarea></label><label>Assembly steps<textarea name="assembly_steps" rows="7" placeholder="Enter one step per line. Steps are user-authored; the extension does not infer assembly order from geometry."></textarea></label><button class="button button-primary" type="submit">Save build-book details</button></form>
+      <div class="report-section"><h3>Available SketchUp scenes</h3><ul id="scene-list" class="scene-list"></ul></div>
+    </section>
+  </main>
+  <div id="material-dialog" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="material-editor-title">
+    <div class="modal-backdrop" data-action="close-material-dialog"></div>
+    <section class="material-editor material-dialog-content">
+      <div class="modal-heading"><div><p class="eyebrow">Material catalog</p><h3 id="material-editor-title">New material</h3></div><button class="button button-secondary" type="button" data-action="close-material-dialog" aria-label="Close material editor">Close</button></div>
+      <form id="material-form" class="form-grid">
+        <input type="hidden" name="id"><label>Name<input name="name" required></label><label>Type<select name="type"><option value="lumber">Lumber</option><option value="sheet">Sheet good</option><option value="solid">Solid stock</option><option value="hardware">Hardware</option><option value="other">Other</option></select></label>
+        <label>Species / product<input name="species"></label><label>Grade<input name="grade"></label><label>Supplier<input name="supplier"></label><label>SKU<input name="sku"></label><label>Purchase unit<input name="purchase_unit" placeholder="board, sheet, box"></label>
+        <label>Stock length<input name="stock_length" placeholder="Model units"></label><label>Stock width<input name="stock_width" placeholder="Model units"></label><label>Stock thickness<input name="stock_thickness" placeholder="Model units"></label>
+        <label>Waste allowance (%) — not applied to fit count<input name="waste_percent" type="number" min="0" step="1" value="15"></label><label>Unit price<input name="price" type="number" min="0" step="0.01"></label><label class="wide">Notes<textarea name="notes" rows="2"></textarea></label>
+        <div class="form-actions wide"><button class="button button-primary" type="submit">Save material</button><button class="button button-quiet" type="button" data-action="reset-material">Clear</button><button class="button button-secondary" type="button" data-action="close-material-dialog">Cancel</button></div>
+      </form>
+    </section>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
