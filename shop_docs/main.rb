@@ -7,8 +7,8 @@ require_relative 'reports'
 module SketchupShopDocs
   extend self
 
-  EXTENSION_NAME = 'Shop Docs'.freeze
-  DICTIONARY = 'SketchupShopDocs'.freeze
+  EXTENSION_NAME = 'Shop Docs'.freeze unless const_defined?(:EXTENSION_NAME)
+  DICTIONARY = 'SketchupShopDocs'.freeze unless const_defined?(:DICTIONARY)
 
   class DialogSelectionObserver < Sketchup::SelectionObserver
     def onSelectionAdded(selection, _entity)
@@ -63,7 +63,7 @@ module SketchupShopDocs
     send_initial_state
   end
 
-  def open_dialog(entities = [])
+  def open_dialog(entities = [], focus_parts_tab = false)
     requested = Array(entities)
     requested = Sketchup.active_model.selection.to_a if requested.empty?
     @focused_entities = requested.select { |entity| part_entity?(entity) && entity.valid? }
@@ -72,6 +72,7 @@ module SketchupShopDocs
       attach_selection_observer
       @dialog.bring_to_front
       send_initial_state
+      @dialog.execute_script("window.ShopDocs && window.ShopDocs.setTab && window.ShopDocs.setTab('parts')") if focus_parts_tab
       return
     end
 
@@ -129,7 +130,7 @@ module SketchupShopDocs
     entity = find_entity(id)
     raise ArgumentError, 'The selected model object is no longer available.' unless entity && part_entity?(entity)
 
-    open_dialog([entity])
+    open_dialog([entity], true)
   rescue StandardError => error
     notify_error(error)
   end
@@ -140,36 +141,35 @@ module SketchupShopDocs
     raise ArgumentError, 'Select a component or group before saving part data.' unless entity && part_entity?(entity)
 
     model = Sketchup.active_model
+    operation_open = false
     model.start_operation('Update Shop Docs Part', true)
-    %w[name part_number material_id grain edge_treatment notes].each do |key|
+    operation_open = true
+    %w[name material_id grain edge_treatment notes].each do |key|
       value = data[key].to_s.strip
       value.empty? ? entity.delete_attribute(DICTIONARY, key) : entity.set_attribute(DICTIONARY, key, value)
     end
-    %w[length width thickness].each do |key|
-      value = Materials.parse_length(data[key])
-      raise ArgumentError, "#{key.capitalize} must be a valid length." if !data[key].to_s.strip.empty? && value.nil?
-
-      value.nil? ? entity.delete_attribute(DICTIONARY, key) : entity.set_attribute(DICTIONARY, key, value)
-    end
     model.commit_operation
-    @focused_entities = [entity]
+    operation_open = false
     send_initial_state
   rescue StandardError => error
-    Sketchup.active_model.abort_operation if model && model.valid?
+    model.abort_operation if operation_open && model && model.valid?
     notify_error(error)
   end
 
   def save_project(json)
     data = JSON.parse(json.to_s)
     model = Sketchup.active_model
+    operation_open = false
     model.start_operation('Update Shop Docs Project', true)
+    operation_open = true
     model.set_attribute(DICTIONARY, 'project_title', data['title'].to_s.strip)
     model.set_attribute(DICTIONARY, 'project_notes', data['notes'].to_s)
     model.set_attribute(DICTIONARY, 'assembly_steps', data['assembly_steps'].to_s)
     model.commit_operation
+    operation_open = false
     send_initial_state
   rescue StandardError => error
-    Sketchup.active_model.abort_operation if model && model.valid?
+    model.abort_operation if operation_open && model && model.valid?
     notify_error(error)
   end
 
@@ -178,7 +178,7 @@ module SketchupShopDocs
     length = Materials.parse_length(text)
     raise ArgumentError, 'Enter a valid cut buffer length of zero or greater.' if length.nil? || length < 0
 
-    Sketchup.write_default(EXTENSION_NAME, 'cut_buffer', text)
+    Analyzer.save_cut_buffer(text)
     send_initial_state
   rescue StandardError => error
     notify_error(error)
@@ -263,7 +263,7 @@ module SketchupShopDocs
       selection = Sketchup.active_model.selection.to_a.select { |entity| part_entity?(entity) }
       unless selection.empty?
         context_menu.add_item('Shop Docs: Edit selected object') do
-          open_dialog(selection)
+          open_dialog(selection, true)
         end
       end
     end

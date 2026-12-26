@@ -65,8 +65,8 @@ module SketchupShopDocs
           #{image_data ? "<img alt=\"Current SketchUp model view\" src=\"data:image/png;base64,#{image_data}\">" : ''}
           #{section('Project notes', project['notes'])}
           #{scene_section(project['scenes'])}
-          #{table_section('Part List', ['Hierarchy', 'Part', 'Material', 'Qty', 'Length', 'Width', 'Thickness', 'Notes'], parts.map { |part| [part['hierarchy_text'], part['name'], part['material_name'], part['quantity'], part['length_text'], part['width_text'], part['thickness_text'], part['notes']] })}
-          #{table_section('Material Buy List', ['Material', 'Required length', 'Required area (reference sq in)', 'Suggested buy', 'Estimate'], buy_list.map { |row| [row['material_name'], row['required_length_text'], format('%.1f', row['required_area']), row['suggested_quantity'] ? "#{row['suggested_quantity']} #{row['purchase_unit']}" : 'Not estimated', row['estimate_note']] })}
+          #{table_section('Part List', ['Hierarchy', 'Part', 'Material', 'Qty', 'Length', 'Width', 'Thickness', 'Notes'], parts.map { |part| [part['hierarchy_text'], part['name'], part['material_name'], part['quantity'], part['length_text'], part['width_text'], part['thickness_text'], part['notes_summary'] || Analyzer.manufacturing_notes(part)] })}
+          #{table_section('Material Buy List', ['Material', 'Stock size', 'Required length', 'Required area (reference sq in)', 'Suggested buy', 'Estimate'], buy_list.map { |row| [row['material_name'], row['stock_size_text'], row['required_length_text'], format('%.1f', row['required_area']), row['suggested_quantity'] ? "#{row['suggested_quantity']} #{row['purchase_unit']}" : 'Not estimated', row['estimate_note']] })}
           #{section('Assembly Steps', project['assembly_steps'])}
           #{warnings.empty? ? '' : "<h2>Review Before Building</h2>#{warnings.map { |warning| "<p class=\"warning\">#{escape(warning)}</p>" }.join}"}
           <footer>Generated from the active SketchUp model. Verify dimensions and purchase estimates before fabrication.</footer>
@@ -85,20 +85,22 @@ module SketchupShopDocs
       page_info.bottom_margin = 0.5
       layer = document.layers.first
 
-      add_layout_text(document, layer, document.pages.first, state['project']['title'], 0.5, 0.45, 20, true)
-      add_layout_text(document, layer, document.pages.first, "Build book · #{Time.now.strftime('%Y-%m-%d')}", 0.5, 0.9, 10, false)
+      add_layout_text(document, layer, document.pages.first, state['project']['title'], 0.5, 0.45, 20, true, 7.5, 0.45)
+      add_layout_text(document, layer, document.pages.first, "Build book · #{Time.now.strftime('%Y-%m-%d')}", 0.5, 0.9, 10, false, 7.5, 0.3)
       if image_path && File.exist?(image_path)
-        image = Layout::Image.new(image_path, [[0.5, 1.25], [7.5, 5.2]])
+        image_bounds = Geom::Bounds2d.new(0.5, 1.25, 7.5, 3.95)
+        image = Layout::Image.new(image_path, image_bounds)
         document.add_entity(image, layer, document.pages.first)
       end
-      add_layout_text(document, layer, document.pages.first, state['project']['notes'], 0.5, 5.5, 10, false) unless state['project']['notes'].empty?
+      add_layout_text(document, layer, document.pages.first, state['project']['notes'], 0.5, 5.5, 10, false, 7.5, 5.0) unless state['project']['notes'].to_s.empty?
 
       scenes = model.pages.to_a
       if !model.path.empty? && !model.modified? && defined?(Layout::SketchUpModel)
         scenes.each_with_index do |scene, index|
           page = document.pages.add("Scene - #{scene.name}")
-          add_layout_text(document, layer, page, scene.name, 0.5, 0.45, 18, true)
-          viewport = Layout::SketchUpModel.new(model.path, [[0.5, 1.1], [8.0, 10.5]])
+          add_layout_text(document, layer, page, scene.name, 0.5, 0.45, 18, true, 7.5, 0.5)
+          viewport_bounds = Geom::Bounds2d.new(0.5, 1.1, 7.5, 9.4)
+          viewport = Layout::SketchUpModel.new(model.path, viewport_bounds)
           viewport.current_scene = index + 1
           document.add_entity(viewport, layer, page)
           viewport.render if viewport.render_needed?
@@ -110,7 +112,7 @@ module SketchupShopDocs
 
       add_text_pages(document, layer, 'Part List', part_lines(state['parts']))
       add_text_pages(document, layer, 'Material Buy List', buy_lines(state['buy_list']))
-      unless state['project']['assembly_steps'].empty?
+      unless state['project']['assembly_steps'].to_s.empty?
         add_text_pages(document, layer, 'Assembly Steps', state['project']['assembly_steps'].split(/\r?\n/))
       end
       unless state['warnings'].empty?
@@ -122,28 +124,36 @@ module SketchupShopDocs
     end
 
     def add_text_pages(document, layer, title, lines)
-      rows_per_page = 38
+      rows_per_page = 28
       chunks = lines.empty? ? [['No entries.']] : lines.each_slice(rows_per_page).to_a
       chunks.each_with_index do |chunk, index|
         page = document.pages.add(chunks.length > 1 ? "#{title} #{index + 1}" : title)
-        add_layout_text(document, layer, page, title, 0.5, 0.45, 18, true)
-        add_layout_text(document, layer, page, chunk.join("\n"), 0.5, 0.95, 9, false)
+        add_layout_text(document, layer, page, title, 0.5, 0.45, 18, true, 7.5, 0.45)
+        add_layout_text(document, layer, page, chunk.join("\n"), 0.5, 0.95, 9, false, 7.5, 9.4)
       end
     end
 
-    def add_layout_text(document, layer, page, value, x, y, size, bold)
+    def add_layout_text(document, layer, page, value, x, y, size, bold, width = nil, height = nil)
       text_value = value.to_s
       return if text_value.empty?
 
-      text = Layout::FormattedText.new(
-        text_value,
-        Geom::Point2d.new(x, y),
-        Layout::FormattedText::ANCHOR_TYPE_TOP_LEFT
-      )
-      text.grow_mode = Layout::FormattedText::GROW_MODE_UNBOUNDED
+      text = if width && height
+        bounds = Geom::Bounds2d.new(x, y, width, height)
+        entity = Layout::FormattedText.new(text_value, bounds)
+        entity.grow_mode = Layout::FormattedText::GROW_MODE_BOUNDED
+        entity
+      else
+        entity = Layout::FormattedText.new(
+          text_value,
+          Geom::Point2d.new(x, y),
+          Layout::FormattedText::ANCHOR_TYPE_TOP_LEFT
+        )
+        entity.grow_mode = Layout::FormattedText::GROW_MODE_UNBOUNDED
+        entity
+      end
       style = text.style(0)
       style.font_family = 'Arial'
-      style.font_size = size
+      style.font_size = size.to_f
       style.text_bold = bold
       text.apply_style(style, 0, text_value.length)
       document.add_entity(text, layer, page)
@@ -151,14 +161,16 @@ module SketchupShopDocs
 
     def part_lines(parts)
       parts.map do |part|
-        "#{part['hierarchy_text']} | #{part['name']} | #{part['material_name']} | Qty #{part['quantity']} | L #{part['length_text']} x W #{part['width_text']} x T #{part['thickness_text']} | #{part['notes']}"
+        notes = part['notes_summary'] || Analyzer.manufacturing_notes(part)
+        line = "#{part['hierarchy_text']} | #{part['name']} | #{part['material_name']} | Qty #{part['quantity']} | L #{part['length_text']} x W #{part['width_text']} x T #{part['thickness_text']}"
+        notes.empty? ? line : "#{line} | #{notes}"
       end
     end
 
     def buy_lines(rows)
       rows.map do |row|
         amount = row['suggested_quantity'] ? "#{row['suggested_quantity']} #{row['purchase_unit']}" : 'not estimated'
-        "#{row['material_name']} | Required length #{row['required_length_text']} | Suggested buy #{amount} | #{row['estimate_note']}"
+        "#{row['material_name']} | Stock size #{row['stock_size_text']} | Required length #{row['required_length_text']} | Suggested buy #{amount} | #{row['estimate_note']}"
       end
     end
 
@@ -187,10 +199,13 @@ module SketchupShopDocs
 
     def capture_view(model)
       path = File.join(Sketchup.temp_dir, "shop_docs_view_#{Time.now.to_i}_#{rand(1_000_000)}.png")
-      model.active_view.write_image(filename: path, width: 1600, height: 1000, antialias: true)
-      File.exist?(path) ? path : nil
+      written = model.active_view.write_image(filename: path, width: 1600, height: 1000, antialias: true)
+      raise IOError, 'SketchUp did not write the model-view image.' unless written && File.file?(path)
+
+      path
     rescue StandardError
-      nil
+      File.delete(path) if path && File.exist?(path)
+      raise
     end
 
     def safe_filename(value)

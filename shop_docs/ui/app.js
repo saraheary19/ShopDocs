@@ -1,9 +1,16 @@
 (() => {
   let state = null;
   let editingMaterialId = null;
-  let focusPartEditorAfterRender = false;
+  let openPartDialogAfterRender = false;
+  let partDialogOpener = null;
+  let pendingPartSave = false;
+  let showAllParts = false;
+  let lastFocusedKey = '';
   let materialDialogOpener = null;
   let pendingMaterialSave = false;
+  let projectFormDirty = false;
+  let previousStockUnit = 'in';
+  const stockUnitInches = { in: 1, ft: 12, mm: 1 / 25.4, cm: 1 / 2.54 };
   const byId = (id) => document.getElementById(id);
   const valueOrEmpty = (value) => value === null || value === undefined ? '' : value;
   const escapeHtml = (value) => String(valueOrEmpty(value)).replace(/[&<>"']/g, (character) => ({
@@ -24,32 +31,83 @@
     return result;
   };
   const typeLabel = (type) => ({ lumber: 'Lumber', sheet: 'Sheet good', solid: 'Solid stock', hardware: 'Hardware', other: 'Other' })[type] || type || 'Other';
+  const parseDimensionInput = (value) => {
+    const text = String(value).trim().replace(/^~\s*/, '');
+    if (!text) return null;
+    const withoutUnit = text.replace(/\s*(in|ft|mm|cm)$/i, '').trim();
+    const mixed = withoutUnit.match(/^(-?\d+)\s+(\d+)\s*\/\s*(\d+)$/);
+    if (mixed) {
+      const denominator = Number(mixed[3]);
+      if (!denominator) return null;
+      const whole = Number(mixed[1]);
+      const fraction = Number(mixed[2]) / denominator;
+      return whole < 0 ? whole - fraction : whole + fraction;
+    }
+    const fraction = withoutUnit.match(/^(-?\d+)\s*\/\s*(\d+)$/);
+    if (fraction) {
+      const denominator = Number(fraction[2]);
+      if (!denominator) return null;
+      return Number(fraction[1]) / denominator;
+    }
+    const number = Number(withoutUnit);
+    return Number.isFinite(number) ? number : null;
+  };
 
   function setTab(name) {
     document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === name));
     document.querySelectorAll('.panel').forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === name));
   }
 
-  function openMaterialDialog() {
-    const dialog = byId('material-dialog');
-    materialDialogOpener = document.activeElement;
+  function openModal(dialogId, opener, focusSelector) {
+    const dialog = byId(dialogId);
     byId('workspace').setAttribute('aria-hidden', 'true');
     dialog.hidden = false;
-    byId('material-form').elements.namedItem('name').focus();
+    const target = focusSelector && dialog.querySelector(focusSelector);
+    if (target) target.focus();
+    return opener;
   }
 
-  function closeMaterialDialog() {
-    const dialog = byId('material-dialog');
+  function closeModal(dialogId, opener, fallbackSelector) {
+    const dialog = byId(dialogId);
     if (dialog.hidden) return;
 
     dialog.hidden = true;
-    byId('workspace').removeAttribute('aria-hidden');
-    pendingMaterialSave = false;
-    const focusTarget = materialDialogOpener && document.body.contains(materialDialogOpener)
-      ? materialDialogOpener
-      : document.querySelector('[data-action="new-material"]');
-    materialDialogOpener = null;
+    const anyOpen = !byId('material-dialog').hidden || !byId('part-dialog').hidden;
+    if (!anyOpen) byId('workspace').removeAttribute('aria-hidden');
+    const focusTarget = opener && document.body.contains(opener)
+      ? opener
+      : (fallbackSelector && document.querySelector(fallbackSelector));
     if (focusTarget) focusTarget.focus();
+  }
+
+  function openPartDialog(partOverride) {
+    const target = partOverride || (state && state.focused && state.focused[0]);
+    if (!target) return;
+
+    populatePartForm(target);
+    partDialogOpener = openModal('part-dialog', document.activeElement, '#part-form input[name="name"]');
+  }
+
+  function closePartDialog() {
+    if (byId('part-dialog').hidden) return;
+
+    pendingPartSave = false;
+    const opener = partDialogOpener;
+    partDialogOpener = null;
+    closeModal('part-dialog', opener, '#edit-focused-part');
+  }
+
+  function openMaterialDialog() {
+    materialDialogOpener = openModal('material-dialog', document.activeElement, '#material-form input[name="name"]');
+  }
+
+  function closeMaterialDialog() {
+    if (byId('material-dialog').hidden) return;
+
+    pendingMaterialSave = false;
+    const opener = materialDialogOpener;
+    materialDialogOpener = null;
+    closeModal('material-dialog', opener, '[data-action="new-material"]');
   }
 
   function renderMaterialOptions(selectedId) {
@@ -82,65 +140,139 @@
     }
   }
 
+  function populatePartForm(focused) {
+    const form = byId('part-form');
+    byId('part-editor-title').textContent = focused.name ? `Edit ${focused.name}` : 'Edit part';
+    const dims = [focused.length_text, focused.width_text, focused.thickness_text].filter(Boolean).join(' × ');
+    const summary = byId('part-model-summary');
+    summary.textContent = dims
+      ? `Dimensions from model: ${dims} (edit geometry in SketchUp to change size)`
+      : 'Dimensions are managed in the SketchUp model.';
+    const entityId = focused.entity_id || (focused.entity_ids && focused.entity_ids[0]) || '';
+    form.elements.namedItem('entity_id').value = valueOrEmpty(entityId);
+    ['name', 'grain', 'edge_treatment', 'notes'].forEach((key) => {
+      form.elements.namedItem(key).value = valueOrEmpty(focused[key]);
+    });
+    renderMaterialOptions(focused.material_id);
+    renderDetectedMaterial(focused);
+  }
+
+  function currentPartRows() {
+    const allParts = (state && state.parts) || [];
+    const focused = (state && state.focused) || [];
+    if (focused.length > 0 && !showAllParts && Array.isArray(state.focused_parts)) {
+      return { rows: state.focused_parts, filtered: true, total: allParts.length };
+    }
+    return { rows: allParts, filtered: false, total: allParts.length };
+  }
+
   function renderParts() {
-    const parts = (state && state.parts) || [];
-    byId('part-count').textContent = `${parts.length} part row${parts.length === 1 ? '' : 's'}`;
-    byId('empty-parts').hidden = parts.length > 0;
+    const focusedList = (state && state.focused) || [];
+    const focusedKey = focusedList.map((item) => item.entity_id).join(',');
+    if (focusedKey !== lastFocusedKey) {
+      lastFocusedKey = focusedKey;
+      showAllParts = false;
+    }
+
+    const { rows: parts, filtered, total } = currentPartRows();
+    const toggleBtn = byId('toggle-parts-scope');
+    if (focusedList.length > 0 && Array.isArray(state.focused_parts)) {
+      toggleBtn.hidden = false;
+      toggleBtn.textContent = showAllParts ? 'Show selection only' : 'Show all parts';
+    } else {
+      toggleBtn.hidden = true;
+    }
+    byId('part-count').textContent = filtered
+      ? `${parts.length} of ${total} part row${total === 1 ? '' : 's'}`
+      : `${parts.length} part row${parts.length === 1 ? '' : 's'}`;
+    const emptyState = byId('empty-parts');
+    emptyState.hidden = parts.length > 0;
+    emptyState.textContent = filtered
+      ? 'No lower groups or components found inside the selected object.'
+      : 'No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.';
     byId('parts-table').innerHTML = parts.map((part) => {
       const id = (part.entity_ids && part.entity_ids[0]) || '';
       const dataBadge = part.inferred ? '<span class="badge">Check dimensions</span>' : '<span class="data-badge">Ready</span>';
       return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${dataBadge}</td><td><button class="button button-quiet" data-action="edit-part" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
     }).join('');
 
-    const focused = state && state.focused && state.focused[0];
-    const form = byId('part-form');
-    form.hidden = !focused;
+    const focused = focusedList[0];
     byId('focus-title').textContent = focused ? focused.name : 'No component selected';
     byId('focus-status').textContent = focused
-      ? (focused.is_part ? 'Leaf part; included automatically' : 'Assembly/container; nested leaf groups/components are listed instead')
-      : 'Select a group or component in the model to edit it';
-    if (!focused) return;
+      ? (focused.is_part ? 'Leaf part; included automatically' : 'Assembly/container; showing lower components')
+      : 'Select a group or component in the model to filter to its lower components';
+    byId('edit-focused-part').hidden = !focused;
 
-    ['entity_id', 'name', 'part_number', 'length', 'width', 'thickness', 'grain', 'edge_treatment', 'notes'].forEach((key) => {
-      form.elements.namedItem(key).value = valueOrEmpty(focused[`${key}_text`] !== undefined ? focused[`${key}_text`] : focused[key]);
-    });
-    renderMaterialOptions(focused.material_id);
-    renderDetectedMaterial(focused);
+    const partDialog = byId('part-dialog');
+    if (focused && !partDialog.hidden && !pendingPartSave) return;
+    if (focused && partDialog.hidden) return;
+    if (!focused && !partDialog.hidden) closePartDialog();
   }
 
   function renderMaterials() {
     const materials = (state && state.materials) || [];
     byId('empty-materials').hidden = materials.length > 0;
     byId('materials-table').innerHTML = materials.map((material) => {
-      const stock = [material.stock_length_text, material.stock_width_text, material.stock_thickness_text].filter(Boolean).join(' x ');
-      return `<tr><td>${escapeHtml(material.name)}</td><td>${escapeHtml(typeLabel(material.type))}</td><td>${escapeHtml(stock || 'Not set')}</td><td>${escapeHtml(material.purchase_unit || 'unit')}</td><td><button class="button button-quiet" data-action="edit-material" data-id="${escapeHtml(material.id)}">Edit</button> <button class="button button-quiet" data-action="delete-material" data-id="${escapeHtml(material.id)}">Remove</button></td></tr>`;
+      const stock = (material.stock_sizes_text || []).join('; ');
+      return `<tr><td>${escapeHtml(material.name)}</td><td>${escapeHtml(typeLabel(material.type))}</td><td>${escapeHtml(stock || 'Not set')}</td><td>${escapeHtml(material.purchase_unit || 'unit')}</td><td><button class="button button-quiet" data-action="edit-material" data-id="${escapeHtml(material.id)}">Edit</button> <button class="button button-quiet" data-action="duplicate-material" data-id="${escapeHtml(material.id)}">Duplicate</button> <button class="button button-quiet" data-action="delete-material" data-id="${escapeHtml(material.id)}">Remove</button></td></tr>`;
     }).join('');
 
+    const dialog = byId('material-dialog');
+    if (!dialog.hidden && !pendingMaterialSave) return;
+
+    populateMaterialForm(materials.find((item) => item.id === editingMaterialId));
+  }
+
+  function populateMaterialForm(material) {
     const form = byId('material-form');
-    const material = materials.find((item) => item.id === editingMaterialId);
     byId('material-editor-title').textContent = material ? `Edit ${material.name}` : 'New material';
-    ['id', 'name', 'type', 'species', 'grade', 'supplier', 'sku', 'purchase_unit', 'stock_length', 'stock_width', 'stock_thickness', 'waste_percent', 'price', 'notes'].forEach((key) => {
-      const value = material ? valueOrEmpty(material[`${key}_text`] !== undefined ? material[`${key}_text`] : material[key]) : (key === 'waste_percent' ? '15' : '');
+    ['id', 'name', 'type', 'stock_unit', 'waste_percent', 'price', 'notes'].forEach((key) => {
+      const value = material
+        ? (key === 'stock_unit' ? 'in' : valueOrEmpty(material[key]))
+        : (key === 'waste_percent' ? '15' : (key === 'stock_unit' ? 'in' : ''));
       form.elements.namedItem(key).value = value;
     });
+    previousStockUnit = 'in';
+    renderStockSizes(material ? material.stock_sizes : []);
+  }
+
+  function addStockSizeRow(size) {
+    const fragment = byId('stock-size-template').content.cloneNode(true);
+    const row = fragment.querySelector('.stock-size-row');
+    ['length', 'width', 'thickness'].forEach((dimension) => {
+      const input = row.querySelector(`[data-stock-dimension="${dimension}"]`);
+      const value = size && size[dimension];
+      input.value = value === null || value === undefined ? '' : String(Number(Number(value).toFixed(4)));
+    });
+    byId('stock-sizes-list').appendChild(fragment);
+  }
+
+  function renderStockSizes(sizes) {
+    const list = byId('stock-sizes-list');
+    list.innerHTML = '';
+    (sizes || []).forEach((size) => addStockSizeRow(size));
+    if (!list.children.length) addStockSizeRow(null);
   }
 
   function renderCutList() {
     const parts = (state && state.parts) || [];
-    byId('cut-parts-table').innerHTML = parts.map((part) =>
-      `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${escapeHtml(part.notes)}</td></tr>`
-    ).join('');
+    byId('cut-parts-table').innerHTML = parts.map((part) => {
+      const notes = part.notes_summary !== undefined ? part.notes_summary : part.notes;
+      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${escapeHtml(notes)}</td></tr>`;
+    }).join('');
     byId('buy-table').innerHTML = ((state && state.buy_list) || []).map((row) => {
       const area = row.required_area ? `${Number(row.required_area).toFixed(1)} sq in` : '';
       const amount = row.suggested_quantity == null ? 'Not estimated' : `${row.suggested_quantity} ${row.purchase_unit}`;
-      return `<tr><td>${escapeHtml(row.material_name)}</td><td>${escapeHtml(row.required_length_text)}</td><td>${escapeHtml(area)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(row.estimate_note)}</td></tr>`;
+      return `<tr><td>${escapeHtml(row.material_name)}</td><td>${escapeHtml(row.stock_size_text || '')}</td><td>${escapeHtml(row.required_length_text)}</td><td>${escapeHtml(area)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(row.estimate_note)}</td></tr>`;
     }).join('');
   }
 
   function renderProject() {
     const project = (state && state.project) || {};
     const form = byId('project-form');
-    ['title', 'notes', 'assembly_steps'].forEach((key) => { form.elements.namedItem(key).value = project[key] || ''; });
+    if (!projectFormDirty) {
+      ['title', 'notes', 'assembly_steps'].forEach((key) => { form.elements.namedItem(key).value = project[key] || ''; });
+    }
     byId('scene-list').innerHTML = (project.scenes || []).map((scene) => `<li>${escapeHtml(scene)}</li>`).join('') || '<li>No saved scenes</li>';
   }
 
@@ -158,30 +290,36 @@
 
   function renderWarnings() {
     const warnings = (state && state.warnings) || [];
-    const container = byId('warnings');
-    container.hidden = warnings.length === 0;
-    container.innerHTML = warnings.map((warning) => `<p>${escapeHtml(warning)}</p>`).join('');
+    const markup = warnings.map((warning) => `<p>${escapeHtml(warning)}</p>`).join('');
+    ['warnings', 'cut-warnings'].forEach((id) => {
+      const container = byId(id);
+      if (!container) return;
+      container.hidden = warnings.length === 0;
+      container.innerHTML = markup;
+    });
   }
 
   function render() {
     if (!state) return;
     byId('connection').textContent = 'Connected';
+    if (state.version) byId('app-version').textContent = `v${state.version}`;
     renderParts();
     renderMaterials();
     renderCutList();
     renderProject();
     renderWarnings();
     renderCutBuffer();
-    if (focusPartEditorAfterRender) {
-      focusPartEditorAfterRender = false;
-      if (state.focused && state.focused[0]) {
-        requestAnimationFrame(() => byId('part-form').scrollIntoView({ behavior: 'smooth', block: 'start' }));
-      }
+    if (openPartDialogAfterRender) {
+      openPartDialogAfterRender = false;
+      if (state.focused && state.focused[0]) openPartDialog();
     }
   }
 
   function showMessage(message, isError) {
-    if (isError) pendingMaterialSave = false;
+    if (isError) {
+      pendingMaterialSave = false;
+      pendingPartSave = false;
+    }
     const notice = byId('notice');
     notice.textContent = message;
     notice.classList.toggle('error', Boolean(isError));
@@ -191,9 +329,22 @@
   function resetMaterialForm() {
     editingMaterialId = null;
     byId('material-form').reset();
-    byId('material-form').elements.namedItem('id').value = '';
-    byId('material-form').elements.namedItem('waste_percent').value = '15';
-    renderMaterials();
+    populateMaterialForm(null);
+  }
+
+  function duplicateMaterial(id) {
+    const source = ((state && state.materials) || []).find((material) => material.id === id);
+    if (!source) return;
+    editingMaterialId = null;
+    const copy = Object.assign({}, source, {
+      id: '',
+      name: `${source.name} Copy`,
+      legacy_ids: []
+    });
+    populateMaterialForm(copy);
+    byId('material-editor-title').textContent = `Duplicate ${source.name}`;
+    setTab('materials');
+    openMaterialDialog();
   }
 
   document.addEventListener('click', (event) => {
@@ -206,13 +357,33 @@
     if (action === 'analyze') callRuby('analyze');
     if (action === 'export') callRuby('exportDocuments');
     if (action === 'edit-part') {
-      focusPartEditorAfterRender = callRuby('focusEntity', id);
+      const { rows } = currentPartRows();
+      const row = rows.find((part) => (part.entity_ids && part.entity_ids[0]) === id) ||
+        ((state && state.parts) || []).find((part) => (part.entity_ids && part.entity_ids[0]) === id);
+      if (row) {
+        openPartDialog(row);
+      } else {
+        openPartDialogAfterRender = callRuby('focusEntity', id);
+      }
     }
+    if (action === 'toggle-parts-scope') {
+      showAllParts = !showAllParts;
+      renderParts();
+    }
+    if (action === 'edit-focused-part') openPartDialog();
+    if (action === 'close-part-dialog') closePartDialog();
     if (action === 'new-material') { editingMaterialId = null; resetMaterialForm(); setTab('materials'); openMaterialDialog(); }
-    if (action === 'edit-material') { editingMaterialId = id; renderMaterials(); openMaterialDialog(); }
+    if (action === 'edit-material') {
+      editingMaterialId = id;
+      populateMaterialForm(((state && state.materials) || []).find((item) => item.id === id));
+      openMaterialDialog();
+    }
+    if (action === 'duplicate-material') duplicateMaterial(id);
     if (action === 'close-material-dialog') closeMaterialDialog();
     if (action === 'delete-material' && window.confirm('Remove this material from the shared catalog? Existing part assignments will become unassigned.')) callRuby('deleteMaterial', id);
     if (action === 'reset-material') resetMaterialForm();
+    if (action === 'add-stock-size') addStockSizeRow(null);
+    if (action === 'remove-stock-size') button.closest('.stock-size-row').remove();
     if (action === 'import-materials') callRuby('importMaterials');
     if (action === 'export-materials') callRuby('exportMaterials');
     if (action === 'apply-cut-buffer') {
@@ -235,32 +406,75 @@
     if (!custom) callRuby('setCutBuffer', event.currentTarget.value);
   });
 
+  byId('material-form').elements.namedItem('stock_unit').addEventListener('change', (event) => {
+    const nextUnit = event.currentTarget.value;
+    const previousFactor = stockUnitInches[previousStockUnit];
+    const nextFactor = stockUnitInches[nextUnit];
+    if (previousFactor && nextFactor) {
+      byId('stock-sizes-list').querySelectorAll('[data-stock-dimension]').forEach((input) => {
+        const value = parseDimensionInput(input.value);
+        if (value === null) return;
+
+        const converted = value * previousFactor / nextFactor;
+        input.value = String(Number(converted.toFixed(4)));
+      });
+    }
+    previousStockUnit = nextUnit;
+  });
+
   byId('part-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const data = formData(event.currentTarget);
-    callRuby('savePart', JSON.stringify(data));
+    pendingPartSave = true;
+    if (!callRuby('savePart', JSON.stringify(data))) {
+      pendingPartSave = false;
+    }
   });
 
   byId('material-form').addEventListener('submit', (event) => {
     event.preventDefault();
+    const data = formData(event.currentTarget);
+    data.stock_sizes = Array.from(byId('stock-sizes-list').querySelectorAll('.stock-size-row')).map((row) => {
+      const size = {};
+      row.querySelectorAll('[data-stock-dimension]').forEach((input) => {
+        size[input.dataset.stockDimension] = input.value.trim();
+      });
+      return size;
+    }).filter((size) => Object.values(size).some((value) => value !== ''));
+    const existing = ((state && state.materials) || []).find((material) => material.id === data.id);
+    if (existing) {
+      ['species', 'grade', 'supplier', 'sku'].forEach((key) => { data[key] = valueOrEmpty(existing[key]); });
+      data.legacy_ids = existing.legacy_ids || [];
+      data.purchase_unit = existing.type === data.type ? valueOrEmpty(existing.purchase_unit) : '';
+    }
     pendingMaterialSave = true;
-    if (!callRuby('saveMaterial', JSON.stringify(formData(event.currentTarget)))) {
+    if (!callRuby('saveMaterial', JSON.stringify(data))) {
       pendingMaterialSave = false;
     }
   });
 
+  byId('project-form').addEventListener('input', () => {
+    projectFormDirty = true;
+  });
+
   byId('project-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    callRuby('saveProject', JSON.stringify(formData(event.currentTarget)));
+    if (callRuby('saveProject', JSON.stringify(formData(event.currentTarget)))) {
+      projectFormDirty = false;
+    }
   });
 
   window.ShopDocs = {
+    setTab,
     receiveState(nextState) {
       state = nextState;
       render();
       if (pendingMaterialSave) {
         editingMaterialId = null;
         closeMaterialDialog();
+      }
+      if (pendingPartSave) {
+        closePartDialog();
       }
     },
     receiveMaterials(materials) {
@@ -285,11 +499,14 @@
   };
 
   document.addEventListener('keydown', (event) => {
-    const dialog = byId('material-dialog');
-    if (dialog.hidden) return;
+    const dialog = !byId('material-dialog').hidden
+      ? byId('material-dialog')
+      : (!byId('part-dialog').hidden ? byId('part-dialog') : null);
+    if (!dialog) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      closeMaterialDialog();
+      if (dialog.id === 'material-dialog') closeMaterialDialog();
+      else closePartDialog();
       return;
     }
     if (event.key !== 'Tab') return;

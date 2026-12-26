@@ -42,7 +42,7 @@ SketchUp geometry alone does not reliably communicate manufacturing intent. Shop
 - Deepest nested groups and components are included automatically; users do not need to mark them as parts.
 - **Proposed:** Store manufacturing properties in a namespaced SketchUp attribute dictionary, with instance-level values available for variations between instances.
 - **Proposed minimum part fields:** part name or ID, material, finished length, finished width, finished thickness, quantity behavior, and notes.
-- Materials assigned to the part instance or its faces are detected from SketchUp. Exact name matches are associated with the reusable catalog; unmatched or mixed SketchUp materials are shown with a warning and need a catalog match for purchase estimates.
+- Materials assigned to the part instance or its faces are detected from SketchUp and matched to one reusable catalog material. Stock sizes belong to that catalog material; they do not create separate part materials. Unmatched or mixed SketchUp materials are shown with a warning.
 - **Proposed optional fields:** grain direction, edge treatment, stock dimensions, hardware, part number, and assembly-step reference.
 - Where explicit dimensions are absent, the extension may offer geometry-derived bounding-box dimensions as a reviewable fallback. It must identify inferred values and must not silently present them as confirmed cut dimensions.
 - Nested components and groups must be traversed with their transformations applied so the report represents placed instances and quantities correctly.
@@ -53,10 +53,11 @@ SketchUp geometry alone does not reliably communicate manufacturing intent. Shop
 The user must be able to create and modify material definitions, then reuse them across multiple SketchUp projects.
 
 - **Proposed:** Keep the catalog in extension-level local storage, separate from any single `.skp` file, so it persists between projects on the same workstation.
-- Preload 4×8 ft birch plywood catalog entries at 3/4 in, 1/2 in, and 1/4 in thickness.
-- Preload Hard Maple, Poplar, and White Oak boards at 6 ft lengths, 4/6/8/10/12 in widths, and 1 in thickness.
+- Preload one Birch Plywood material with 4×8 ft stock sizes at 3/4 in, 1/2 in, and 1/4 in thickness.
+- Preload one material each for Hard Maple, Poplar, and White Oak, with 6 ft board sizes at 4/6/8/10/12 in widths and 1 in thickness.
 - Provide UI actions to add, edit, duplicate, and remove materials, and to select a catalog material for each part.
-- A material definition should include a name and type, such as lumber, sheet good, solid stock, or hardware. **Proposed optional fields:** species/product, grade, thickness, color/finish, supplier, SKU, purchase unit, standard stock dimensions, price, and notes.
+- The material editor uses one shared stock-dimension unit selector (in, ft, mm, or cm) for length, width, and thickness. Purchase units are inferred from material type for new entries; existing catalog values are preserved.
+- A material definition should include a name and type, such as lumber, sheet good, solid stock, or hardware, and may have multiple stock sizes. Stock sizes are used only to estimate what must be purchased; a part is assigned to the material, not to a particular size.
 - Project-specific part assignments and quantities must not overwrite the shared catalog definition.
 - **Proposed:** Support catalog backup or transfer through import/export so the user can reuse definitions on another workstation. Cloud synchronization is not assumed.
 
@@ -77,8 +78,10 @@ The material buy list should:
 
 - Aggregate required materials across all parts in the current project, grouped by catalog material.
 - Show the required amount and a suggested amount or number of purchase units to buy, using part dimensions and the material's configured stock dimensions and purchase unit when available. Required area is informational and does not determine the suggested quantity.
+- For purchase estimates, select the narrowest configured board size that fits each part, or the thinnest configured sheet size that accommodates it. Group buy-list estimates by material and selected stock size; the fabrication part list continues to show only the material.
 - Identify estimates and missing stock/yield information; do not imply an optimized or guaranteed purchase quantity when the needed rules or dimensions are absent.
 - Estimate sheet and board quantities by fitting the actual part dimensions to configured stock sizes, including a selectable cut buffer (none, 1/8, 3/16, or 1/4 in, plus custom; default 1/8 in); label the layout as heuristic rather than optimized.
+- Normalize legacy wrapped cut-buffer preferences; reset invalid saved values to 1/8 in and show a warning rather than blocking model analysis.
 - Use required area only as reference; it does not override stock-dimension fit counts. The catalog waste percentage is not applied to those fit counts.
 - **Proposed:** Allow configurable kerf, trim allowance, and waste allowance to affect purchase estimates. A cut/nesting optimizer is a separate future capability unless explicitly included in the first version.
 
@@ -165,5 +168,15 @@ The first build does not optimize sheet nesting or lumber cut yield. Hardware pu
 ## Installing
 
 Use the generated `ShopDocs.rbz` package in SketchUp's Extension Manager with **Install Extension**. The source layout is `shop_docs.rb` plus the matching `shop_docs/` folder. After installation, launch **Shop Docs** from the Extensions menu or toolbar, or right-click a group/component and choose **Shop Docs: Edit selected object**.
+
+## Running Unit Tests
+
+Open SketchUp's Ruby Console and run:
+
+```ruby
+load 'C:/Git/Sketchup/test/run_tests.rb'
+```
+
+The suite tests catalog decoding and migration, multi-size stock normalization, cut-buffer recovery, material-level matching and stock-size purchase allocation, repeated-part grouping, stock-fit estimates, material-form fields, and report output. It does not modify the active model or saved extension preferences.
 
 Runtime verification still needs to be performed in SketchUp. Editor diagnostics and JavaScript syntax checks do not replace testing the extension and PDF export in the target SketchUp/LayOut installation.

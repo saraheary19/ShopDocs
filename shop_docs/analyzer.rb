@@ -1,3 +1,4 @@
+require 'base64'
 require 'json'
 
 module SketchupShopDocs
@@ -6,45 +7,46 @@ module SketchupShopDocs
 
     MAX_DEPTH = 64
     DEFAULT_CUT_BUFFER = '1/8"'.freeze
+    BASE64_PREFIX = 'b64:'.freeze
 
     def analyze(model, focused_entities = [])
       parts = []
       warnings = []
       materials = Materials.all
       materials_by_name = {}
+      material_index = {}
       materials.each do |material|
         materials_by_name[material_name_key(material['name'])] = material
-        material['stock_length_text'] = format_length(material['stock_length'])
-        material['stock_width_text'] = format_length(material['stock_width'])
-        material['stock_thickness_text'] = format_length(material['stock_thickness'])
+        material['stock_sizes_text'] = Array(material['stock_sizes']).map { |size| format_stock_size(size) }
+        material_index[material['id']] = material
+        Array(material['legacy_ids']).each { |legacy_id| material_index[legacy_id] = material }
       end
-      material_index = materials.each_with_object({}) { |material, index| index[material['id']] = material }
+      cut_buffer_text, cut_buffer_repaired = read_cut_buffer
       cut_buffer = Materials.parse_length(cut_buffer_text)
       raise ArgumentError, 'The saved cut buffer is invalid. Choose a valid cut buffer in the Cut List.' if cut_buffer.nil? || cut_buffer < 0
 
       walk(model.entities, Geom::Transformation.new, 0, parts, warnings)
+      warnings << "The saved cut buffer was invalid and has been reset to #{cut_buffer_text}." if cut_buffer_repaired
       parts.each do |part|
-        unless material_index[part['material_id']]
-          detected_material = materials_by_name[material_name_key(part['sketchup_material_name'])]
-          part['material_id'] = detected_material['id'] if detected_material
+        assigned_material = material_index[part['material_id']]
+        detected_material = assigned_material || materials_by_name[material_name_key(part['sketchup_material_name'])] ||
+          catalog_material_for_name(part['sketchup_material_name'], materials)
+        if detected_material
+          part['material_id'] = detected_material['id']
         end
       end
-      grouped_parts = group_parts(parts)
+      grouped_parts = enrich_grouped_parts(group_parts(parts), material_index)
 
       grouped_parts.each do |part|
         material = material_index[part['material_id']]
-        part['material_name'] = material ? material['name'] : part['sketchup_material_name'].to_s
-        part['material_name'] = 'Mixed SketchUp materials' if part['material_name'].empty? && part['material_issue']
-        part['material_name'] = 'Unassigned' if part['material_name'].empty?
-        part['length_text'] = format_length(part['length'])
-        part['width_text'] = format_length(part['width'])
-        part['thickness_text'] = format_length(part['thickness'])
-        if part['material_issue']
+        if part['material_issue'] && !material
           warnings << "#{part['name']}: #{part['material_issue']}."
         elsif part['sketchup_material_name'].to_s != '' && !material
           warnings << "#{part['name']}: SketchUp material '#{part['sketchup_material_name']}' is not in the Shop Docs catalog; add a matching catalog entry for purchase estimates."
         elsif !material
           warnings << "#{part['name']}: material is not assigned."
+        elsif material['type'] != 'hardware' && stock_size_for_part(part, material, cut_buffer).nil?
+          warnings << "#{part['name']}: no configured stock size for '#{material['name']}' fits its dimensions; update the catalog stock sizes for purchase estimates."
         end
         warnings << "#{part['name']}: one or more dimensions are inferred from geometry." unless part['inferred'] == false
       end
@@ -54,21 +56,41 @@ module SketchupShopDocs
         description = describe_entity(entity)
         analyzed_part = analyzed_parts[description['entity_id']]
         if analyzed_part
-          description['sketchup_material_name'] = analyzed_part['sketchup_material_name']
-          description['material_issue'] = analyzed_part['material_issue']
+          %w[
+            material_id sketchup_material_name material_issue
+            length width thickness length_text width_text thickness_text
+            inferred_length_text inferred_width_text inferred_thickness_text
+            explicit_length_text explicit_width_text explicit_thickness_text
+            inferred
+          ].each do |key|
+            description[key] = analyzed_part[key]
+          end
         end
         description
       end
       focused.each do |part|
-        detected_material = materials_by_name[material_name_key(part['sketchup_material_name'])]
-        part['material_id'] = detected_material['id'] if !material_index[part['material_id']] && detected_material
+        material = material_index[part['material_id']] || materials_by_name[material_name_key(part['sketchup_material_name'])] ||
+          catalog_material_for_name(part['sketchup_material_name'], materials)
+        if material
+          part['material_id'] = material['id']
+        end
+      end
+
+      focused_ids = focused.map { |part| part['entity_id'] }
+      focused_parts = if focused_ids.empty?
+        nil
+      else
+        filtered = filter_parts_for_selection(parts, focused_ids)
+        enrich_grouped_parts(group_parts(filtered), material_index)
       end
 
       {
+        'version' => defined?(VERSION) ? VERSION : '',
         'project' => project_data(model),
         'parts' => grouped_parts,
+        'focused_parts' => focused_parts,
         'materials' => materials,
-        'buy_list' => build_buy_list(grouped_parts, material_index, cut_buffer),
+        'buy_list' => build_buy_list(grouped_parts, material_index, cut_buffer, materials),
         'warnings' => warnings.uniq,
         'focused' => focused,
         'units' => model.options['UnitsOptions']['LengthUnit'].to_s,
@@ -86,11 +108,11 @@ module SketchupShopDocs
 
     def leaf_entity?(entity)
       !entity.definition.entities.any? do |child|
-        supported_entity?(child) && !child.deleted?
+        supported_entity?(child) && child.valid?
       end
     end
 
-    def walk(entities, parent_transformation, depth, parts, warnings, hierarchy_path = [], order_path = [], inherited_material = nil)
+    def walk(entities, parent_transformation, depth, parts, warnings, hierarchy_path = [], order_path = [], inherited_material = nil, ancestor_ids = [])
       if depth > MAX_DEPTH
         warnings << 'Model nesting exceeds the analysis depth limit.'
         return
@@ -98,16 +120,17 @@ module SketchupShopDocs
 
       sibling_index = 0
       entities.each do |entity|
-        next unless supported_entity?(entity)
-        next if entity.deleted?
+        next unless supported_entity?(entity) && entity.valid?
 
         transformation = parent_transformation * entity.transformation
         entity_order = order_path + [sibling_index]
         sibling_index += 1
         entity_name = name_for(entity)
+        entity_id = entity.persistent_id.to_s
         parts << describe_entity(entity, transformation, inherited_material).merge(
           'hierarchy_path' => hierarchy_path,
-          'hierarchy_order' => entity_order
+          'hierarchy_order' => entity_order,
+          'ancestor_ids' => ancestor_ids
         ) if leaf_entity?(entity)
         walk(
           entity.definition.entities,
@@ -117,8 +140,31 @@ module SketchupShopDocs
           warnings,
           hierarchy_path + [entity_name],
           entity_order,
-          entity.material || inherited_material
+          entity.material || inherited_material,
+          ancestor_ids + [entity_id]
         )
+      end
+    end
+
+    def filter_parts_for_selection(parts, focused_ids)
+      ids = Array(focused_ids).map(&:to_s).reject(&:empty?)
+      return [] if ids.empty?
+
+      parts.select do |part|
+        ids.include?(part['entity_id'].to_s) || (Array(part['ancestor_ids']) & ids).any?
+      end
+    end
+
+    def enrich_grouped_parts(grouped_parts, material_index)
+      grouped_parts.each do |part|
+        material = material_index[part['material_id']]
+        part['material_name'] = material ? material['name'] : part['sketchup_material_name'].to_s
+        part['material_name'] = 'Mixed SketchUp materials' if part['material_name'].empty? && part['material_issue']
+        part['material_name'] = 'Unassigned' if part['material_name'].empty?
+        part['length_text'] = format_length(part['length'])
+        part['width_text'] = format_length(part['width'])
+        part['thickness_text'] = format_length(part['thickness'])
+        part['notes_summary'] = manufacturing_notes(part)
       end
     end
 
@@ -134,12 +180,17 @@ module SketchupShopDocs
       attrs = lambda { |key| entity.get_attribute(DICTIONARY, key) }
       sketchup_material_name, material_issue = model_material(entity, inherited_material)
       bounds = definition.bounds
-      inferred_dimensions = [bounds.width, bounds.height, bounds.depth].map(&:to_f).zip(
-        [transformation.xaxis.length, transformation.yaxis.length, transformation.zaxis.length]
-      ).map { |dimension, scale| dimension * scale }.sort.reverse
+      inferred_dimensions = if bounds.empty?
+        [0.0, 0.0, 0.0]
+      else
+        [bounds.width, bounds.height, bounds.depth].map(&:to_f).zip(
+          [transformation.xaxis.length, transformation.yaxis.length, transformation.zaxis.length]
+        ).map { |dimension, scale| dimension * scale }.sort.reverse
+      end
 
-      dimensions = %w[length width thickness].each_with_index.map do |key, index|
-        explicit = Materials.parse_length(attrs.call(key))
+      dimension_keys = %w[length width thickness]
+      explicit_dimensions = dimension_keys.map { |key| Materials.parse_length(attrs.call(key)) }
+      dimensions = explicit_dimensions.each_with_index.map do |explicit, index|
         explicit || inferred_dimensions[index]
       end
 
@@ -157,12 +208,31 @@ module SketchupShopDocs
         'grain' => attrs.call('grain').to_s,
         'edge_treatment' => attrs.call('edge_treatment').to_s,
         'notes' => attrs.call('notes').to_s,
-        'inferred' => %w[length width thickness].any? { |key| attrs.call(key).to_s.strip.empty? },
+        'inferred' => explicit_dimensions.any?(&:nil?),
+        'explicit_length_text' => explicit_dimensions[0] ? format_length(explicit_dimensions[0]) : '',
+        'explicit_width_text' => explicit_dimensions[1] ? format_length(explicit_dimensions[1]) : '',
+        'explicit_thickness_text' => explicit_dimensions[2] ? format_length(explicit_dimensions[2]) : '',
+        'inferred_length_text' => format_length(inferred_dimensions[0]),
+        'inferred_width_text' => format_length(inferred_dimensions[1]),
+        'inferred_thickness_text' => format_length(inferred_dimensions[2]),
         'length_text' => format_length(dimensions[0]),
         'width_text' => format_length(dimensions[1]),
         'thickness_text' => format_length(dimensions[2]),
         'quantity' => 1
       }
+    end
+
+    def manufacturing_notes(part)
+      items = []
+      part_number = part['part_number'].to_s.strip
+      grain = part['grain'].to_s.strip
+      edge = part['edge_treatment'].to_s.strip
+      notes = part['notes'].to_s.strip
+      items << "Part #{part_number}" unless part_number.empty?
+      items << "Grain: #{grain}" unless grain.empty?
+      items << "Edge: #{edge}" unless edge.empty?
+      items << notes unless notes.empty?
+      items.join(' · ')
     end
 
     def model_material(entity, inherited_material = nil)
@@ -200,44 +270,156 @@ module SketchupShopDocs
       grouped.values.sort_by { |part| part['hierarchy_order'] }.each do |part|
         path = part.delete('hierarchy_path')
         part.delete('hierarchy_order')
+        part.delete('ancestor_ids')
         part['hierarchy_text'] = path.empty? ? 'Model root' : path.join(' / ')
       end
     end
 
-    def cut_buffer_text
-      value = Sketchup.read_default(EXTENSION_NAME, 'cut_buffer', DEFAULT_CUT_BUFFER).to_s.strip
-      2.times do
+    def read_cut_buffer
+      raw = Sketchup.read_default(EXTENSION_NAME, 'cut_buffer', DEFAULT_CUT_BUFFER)
+      value, repaired = normalize_cut_buffer(raw)
+      encoded = encode_cut_buffer(value)
+      save_cut_buffer(value) if repaired || raw.to_s.strip != encoded
+      [value, repaired]
+    end
+
+    def encode_cut_buffer(value)
+      "#{BASE64_PREFIX}#{Base64.strict_encode64(value.to_s)}"
+    end
+
+    def save_cut_buffer(value)
+      Sketchup.write_default(EXTENSION_NAME, 'cut_buffer', encode_cut_buffer(value))
+    end
+
+    def normalize_cut_buffer(raw)
+      raw = raw.to_s.strip
+      value = raw
+      8.times do
+        break if value.empty?
+        if value.start_with?(BASE64_PREFIX)
+          begin
+            value = Base64.strict_decode64(value.delete_prefix(BASE64_PREFIX)).strip
+            next
+          rescue ArgumentError
+            return [DEFAULT_CUT_BUFFER, true]
+          end
+        end
+        return [DEFAULT_CUT_BUFFER, false] if value == '1/16"'
+
+        parsed = Materials.parse_length(value)
+        return [value, false] if parsed && parsed >= 0
+
         begin
           decoded = JSON.parse(value)
         rescue JSON::ParserError
-          value = value[1...-1].strip if value.start_with?('"') && value.end_with?('"')
-          break
+          decoded = nil
         end
-        break unless decoded.is_a?(String)
+        if decoded.is_a?(String)
+          value = decoded.strip
+          next
+        end
+        if value.length >= 2 && value.start_with?('"') && value.end_with?('"')
+          value = value[1...-1].strip.gsub('\\"', '"')
+          next
+        end
+        if value.include?('\\"')
+          value = value.gsub('\\"', '"').strip
+          next
+        end
+        if value.end_with?('""')
+          value = value[0...-1].strip
+          next
+        end
 
-        value = decoded.strip
+        break
       end
-      if value.strip == '1/16"'
-        value = DEFAULT_CUT_BUFFER
-        Sketchup.write_default(EXTENSION_NAME, 'cut_buffer', value)
-      end
-      value
+      [DEFAULT_CUT_BUFFER, true]
     end
 
-    def build_buy_list(parts, material_index, cut_buffer)
+    def catalog_material_for_name(name, materials)
+      key = material_name_key(name)
+      return nil if key.empty?
+
+      exact_matches = materials.select { |material| material_name_key(material['name']) == key }
+      return exact_matches.first if exact_matches.length == 1
+      return nil unless exact_matches.empty?
+
+      candidates = materials.select do |material|
+        material_name_key(material['species']) == key ||
+          material_name_key(material['name']).start_with?("#{key} ")
+      end
+      candidates.length == 1 ? candidates.first : nil
+    end
+
+    def stock_size_for_part(part, material, cut_buffer)
+      sizes = Array(material['stock_sizes'])
+      candidates = sizes.select { |size| stock_size_fits_part?(part, material, size, cut_buffer) }
+      candidates.min_by do |size|
+        if material['type'] == 'sheet'
+          [size['thickness'].to_f, size['length'].to_f * size['width'].to_f]
+        else
+          [size['width'].to_f, size['length'].to_f, size['thickness'].to_f]
+        end
+      end
+    end
+
+    def stock_size_fits_part?(part, material, stock_size, cut_buffer)
+      stock_length = stock_size['length'].to_f
+      stock_width = stock_size['width'].to_f
+      length = part['length'].to_f
+      width = part['width'].to_f
+      thickness = part['thickness'].to_f
+      return false unless stock_length > 0 && length > 0
+
+      if material['type'] == 'sheet'
+        return false unless stock_width > 0 && width > 0
+
+        stock_thickness = stock_size['thickness'].to_f
+        return false if stock_thickness > 0 && thickness > stock_thickness
+
+        !estimate_sheet_count([[length, width, 0.0, 1]], stock_length, stock_width, cut_buffer).nil?
+      else
+        return true if stock_width <= 0
+
+        face_width = board_face_width(width, thickness, stock_size)
+        return false unless face_width && length <= stock_length && face_width <= stock_width
+
+        !estimate_sheet_count([[length, face_width, 0.0, 1]], stock_length, stock_width, cut_buffer).nil?
+      end
+    end
+
+    def board_face_width(width, thickness, stock_size)
+      stock_width = stock_size['width'].to_f
+      stock_thickness = stock_size['thickness'].to_f
+      if width <= stock_width && (stock_thickness <= 0 || thickness <= stock_thickness)
+        width
+      elsif stock_thickness > 0 && thickness <= stock_width && width <= stock_thickness
+        thickness
+      end
+    end
+
+    def format_stock_size(stock_size)
+      return '' unless stock_size
+
+      %w[length width thickness].map { |dimension| format_length(stock_size[dimension]) }.reject(&:empty?).join(' x ')
+    end
+
+    def build_buy_list(parts, material_index, cut_buffer, catalog_materials = [])
       totals = {}
       parts.each do |part|
         material = material_index[part['material_id']]
         model_material_name = part['sketchup_material_name'].to_s
-        key = if material
-          material['id']
-        elsif part['material_issue']
+        material ||= catalog_material_for_name(model_material_name, catalog_materials) unless part['material_issue']
+        stock_size = material && material['type'] != 'hardware' ? stock_size_for_part(part, material, cut_buffer) : nil
+        stock_size_index = material && stock_size ? material['stock_sizes'].index(stock_size) : nil
+        missing_material_key = if part['material_issue']
           'mixed'
         else
           model_material_name.empty? ? 'unassigned' : "sketchup:#{model_material_name.downcase}"
         end
+        key = material ? [material['id'], stock_size_index] : [missing_material_key, nil]
         row = totals[key] ||= {
-          'material_id' => key,
+          'material_id' => material ? material['id'] : missing_material_key,
           'material_name' => if material
             material['name']
           elsif part['material_issue']
@@ -247,6 +429,8 @@ module SketchupShopDocs
           end,
           'type' => material ? material['type'] : 'unknown',
           'purchase_unit' => material && !material['purchase_unit'].empty? ? material['purchase_unit'] : 'unit',
+          'stock_size' => stock_size,
+          'stock_size_text' => format_stock_size(stock_size),
           'required_length' => 0.0,
           'required_area' => 0.0,
           'required_count' => 0,
@@ -266,13 +450,13 @@ module SketchupShopDocs
         ]
       end
 
-      totals.each do |key, row|
-        material = material_index[key]
+      totals.each_value do |row|
+        material = material_index[row['material_id']]
         unless material
           row['required_length_text'] = format_length(row['required_length'])
           row['estimate_note'] = if row['material_name'] == 'Unassigned material'
             'Assign a catalog material before estimating purchase quantity.'
-          elsif key == 'mixed'
+          elsif row['material_id'] == 'mixed'
             'Choose one catalog material before estimating purchase quantity.'
           else
             'Add a matching Shop Docs catalog material before estimating purchase quantity.'
@@ -281,18 +465,38 @@ module SketchupShopDocs
           next
         end
 
+        if material['type'] == 'hardware'
+          row['estimate_note'] = 'Hardware quantities must be entered per part or assembly; they are not inferred.'
+          row['required_length_text'] = format_length(row['required_length'])
+          row.delete('part_dimensions')
+          row.delete('stock_size')
+          next
+        end
+
+        unless row['stock_size']
+          row['estimate_note'] = if Array(material['stock_sizes']).empty?
+            'Add stock sizes to this material before estimating purchase quantity.'
+          else
+            "No configured stock size for '#{row['material_name']}' fits these parts; update its catalog stock sizes."
+          end
+          row['required_length_text'] = format_length(row['required_length'])
+          row.delete('part_dimensions')
+          next
+        end
+
         if material['type'] == 'sheet'
-          stock_thickness = material['stock_thickness'].to_f
+          stock_size = row['stock_size']
+          stock_thickness = stock_size['thickness'].to_f
           fits_thickness = stock_thickness <= 0 || row['part_dimensions'].all? do |_length, _width, thickness, _quantity|
             thickness <= stock_thickness
           end
           if !fits_thickness
             row['estimate_note'] = 'At least one part is thicker than the configured sheet stock.'
-          elsif material['stock_length'].to_f > 0 && material['stock_width'].to_f > 0
+          elsif stock_size['length'].to_f > 0 && stock_size['width'].to_f > 0
             packed_sheets = estimate_sheet_count(
               row['part_dimensions'],
-              material['stock_length'].to_f,
-              material['stock_width'].to_f,
+              stock_size['length'].to_f,
+              stock_size['width'].to_f,
               cut_buffer
             )
             if packed_sheets
@@ -304,20 +508,15 @@ module SketchupShopDocs
           else
             row['estimate_note'] = 'Add standard sheet length and width to estimate purchase quantity.'
           end
-        elsif material['type'] == 'hardware'
-          row['estimate_note'] = 'Hardware quantities must be entered per part or assembly; they are not inferred.'
-        elsif material['stock_length'].to_f > 0
-          stock_width = material['stock_width'].to_f
-          stock_thickness = material['stock_thickness'].to_f
+        elsif row['stock_size']['length'].to_f > 0
+          stock_size = row['stock_size']
+          stock_width = stock_size['width'].to_f
           if stock_width > 0
             board_parts = []
             fits_cross_section = true
             row['part_dimensions'].each do |length, width, thickness, quantity|
-              face_width = if width <= stock_width && (stock_thickness <= 0 || thickness <= stock_thickness)
-                width
-              elsif stock_thickness > 0 && thickness <= stock_width && width <= stock_thickness
-                thickness
-              else
+              face_width = board_face_width(width, thickness, stock_size)
+              unless face_width
                 fits_cross_section = false
                 break
               end
@@ -327,7 +526,7 @@ module SketchupShopDocs
             if fits_cross_section
               packed_boards = estimate_sheet_count(
                 board_parts,
-                material['stock_length'].to_f,
+                stock_size['length'].to_f,
                 stock_width,
                 cut_buffer
               )
@@ -343,7 +542,7 @@ module SketchupShopDocs
           else
             packed_boards = estimate_board_count(
               row['part_dimensions'],
-              material['stock_length'].to_f,
+              stock_size['length'].to_f,
               cut_buffer
             )
             if packed_boards
@@ -354,10 +553,11 @@ module SketchupShopDocs
             end
           end
         else
-          row['estimate_note'] = 'Add standard stock dimensions to estimate purchase quantity.'
+          row['estimate_note'] = 'Add a valid stock length to estimate purchase quantity.'
         end
         row['required_length_text'] = format_length(row['required_length'])
         row.delete('part_dimensions')
+        row.delete('stock_size')
       end
       totals.values
     end

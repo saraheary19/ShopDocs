@@ -24,6 +24,7 @@ button { cursor: pointer; }
 .brand-mark { display: grid; place-items: center; width: 38px; height: 38px; background: var(--green-dark); color: #fff; font-weight: 800; font-size: 12px; }
 .eyebrow { margin: 0 0 4px; color: var(--green); font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 h1 { margin: 0; font-size: 22px; }
+.version-tag { margin-left: 6px; color: var(--ink-soft); font-size: 11px; font-weight: 700; vertical-align: middle; }
 h2 { margin: 0; font-size: 21px; }
 h3 { margin: 0; font-size: 15px; }
 .status, .count { padding: 6px 9px; background: var(--mint); color: var(--green-dark); font-size: 11px; font-weight: 700; }
@@ -55,6 +56,11 @@ td { padding: 9px 11px; border-top: 1px solid #e8ece8; vertical-align: middle; }
 tbody tr:hover { background: #f6f8f5; }
 .empty-state { padding: 23px; color: var(--ink-soft); font-size: 12px; text-align: center; }
 .editor-section, .material-editor, .project-form, .report-section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--line); background: var(--white); }
+.selection-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; }
+.selection-info .eyebrow { width: 100%; margin: 0; }
+.selection-info h3 { margin: 0; font-size: 15px; }
+.model-summary { margin: 0 0 14px; padding: 9px 12px; border: 1px solid var(--line); background: #f8faf8; color: var(--ink-soft); font-size: 12px; }
 .form-grid { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)); gap: 13px; }
 .form-grid label, .project-form label { display: flex; flex-direction: column; gap: 5px; color: #526159; font-size: 11px; font-weight: 700; }
 .form-grid .wide { grid-column: 1 / -1; }
@@ -67,6 +73,13 @@ input:focus, select:focus, textarea:focus { border-color: #5d8b71; outline: 2px 
 .material-editor { margin: 0; padding: 0; border: 0; }
 .material-editor h3 { margin-bottom: 14px; }
 .material-editor .form-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); }
+.stock-sizes-section { min-width: 0; padding: 13px; border: 1px solid var(--line); background: #f8faf8; }
+.stock-sizes-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.stock-sizes-heading h4 { margin: 0; color: #415a4b; font-size: 12px; }
+.stock-size-list { display: grid; gap: 9px; }
+.stock-size-row { display: grid; grid-template-columns: repeat(3, minmax(80px, 1fr)) auto; align-items: end; gap: 9px; }
+.stock-size-row .button { margin-bottom: 0; }
+.stock-sizes-section > .section-note { margin-top: 9px; }
 .modal[hidden] { display: none; }
 .modal { position: fixed; z-index: 20; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .modal-backdrop { position: absolute; inset: 0; background: rgba(22, 32, 27, .55); }
@@ -91,4 +104,6 @@ input:focus, select:focus, textarea:focus { border-color: #5d8b71; outline: 2px 
   .modal { padding: 12px; }
   .material-dialog-content { width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 18px; }
   .material-editor .form-grid { grid-template-columns: repeat(2, minmax(110px, 1fr)); }
+  .stock-size-row { grid-template-columns: repeat(3, minmax(70px, 1fr)); }
+  .stock-size-row .button { grid-column: 1 / -1; justify-self: start; }
 }
