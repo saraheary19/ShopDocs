@@ -44,7 +44,7 @@ SketchUp geometry alone does not reliably communicate manufacturing intent. Shop
 - **Proposed minimum part fields:** part name or ID, material, finished length, finished width, finished thickness, quantity behavior, and notes.
 - Materials assigned to the part instance or its faces are detected from SketchUp and matched to one reusable catalog material. When a part with an uncatalogued SketchUp material is edited, Shop Docs adds it to the catalog and warns that purchase stock sizes still need to be configured. Stock sizes belong to that catalog material; they do not create separate part materials. Mixed SketchUp materials are shown with a warning.
 - **Proposed optional fields:** grain direction, edge treatment, stock dimensions, hardware, part number, and assembly-step reference.
-- Where explicit dimensions are absent, the extension may offer geometry-derived bounding-box dimensions as a reviewable fallback. It must identify inferred values and must not silently present them as confirmed cut dimensions.
+- Where explicit dimensions are absent, bounding-box dimensions may be treated as reliable when all three extents are positive and all eight bounding-box corners are present in the part geometry. Otherwise, affected dimensions are marked as inferred for review.
 - Nested components and groups must be traversed with their transformations applied so the report represents placed instances and quantities correctly.
 - Repeated component instances should be counted correctly. Differences in instance scale or instance-level metadata must not be lost when aggregating parts.
 
@@ -158,7 +158,7 @@ The first implementation is a Windows-first SketchUp extension prototype targeti
 - An Extensions menu command, toolbar button, and right-click command for selected groups/components.
 - A custom dialog with Parts, Materials, Cut List, and Build Book views.
 - Automatic deepest-component detection and editable name, number, material, dimensions, grain, edge treatment, and notes.
-- The part editor accepts explicit finished cut dimensions to override geometry estimates; blank dimensions continue to use the model's bounding-box estimates, and overrides do not resize model geometry.
+- The part editor accepts explicit finished cut dimensions to override geometry estimates; reliable box-like geometry is used without an inferred warning, while ambiguous bounds are marked for review. Explicit overrides do not resize model geometry.
 - A local reusable materials catalog with JSON import/export.
 - Part aggregation, inferred-dimension warnings, sheet area estimates, and lumber length estimates.
 - A self-contained HTML report plus an editable LayOut document and PDF export.

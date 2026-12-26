@@ -8,6 +8,7 @@ module SketchupShopDocs
     MAX_DEPTH = 64
     DEFAULT_CUT_BUFFER = '1/8"'.freeze
     BASE64_PREFIX = 'b64:'.freeze
+    GEOMETRY_CORNER_TOLERANCE = 0.000001
 
     def analyze(model, focused_entities = [])
       parts = []
@@ -49,7 +50,8 @@ module SketchupShopDocs
             length width thickness length_text width_text thickness_text
             inferred_length_text inferred_width_text inferred_thickness_text
             explicit_length_text explicit_width_text explicit_thickness_text
-            inferred
+            inferred inferred_length inferred_width inferred_thickness
+            geometry_dimensions_reliable
           ].each do |key|
             description[key] = analyzed_part[key]
           end
@@ -213,6 +215,8 @@ module SketchupShopDocs
       attrs = lambda { |key| entity.get_attribute(DICTIONARY, key) }
       sketchup_material_name, material_issue = model_material(entity, inherited_material)
       bounds = definition.bounds
+      vertices = definition.entities.grep(Sketchup::Edge).flat_map(&:vertices).map(&:position)
+      geometry_reliable = reliable_geometry_bounds?(bounds, vertices)
       inferred_dimensions = if bounds.empty?
         [0.0, 0.0, 0.0]
       else
@@ -223,6 +227,7 @@ module SketchupShopDocs
 
       dimension_keys = %w[length width thickness]
       explicit_dimensions = dimension_keys.map { |key| Materials.parse_length(attrs.call(key)) }
+      dimension_is_inferred = explicit_dimensions.map { |dimension| dimension.nil? && !geometry_reliable }
       dimensions = explicit_dimensions.each_with_index.map do |explicit, index|
         explicit || inferred_dimensions[index]
       end
@@ -238,13 +243,14 @@ module SketchupShopDocs
         'length' => dimensions[0],
         'width' => dimensions[1],
         'thickness' => dimensions[2],
-        'inferred_length' => explicit_dimensions[0].nil?,
-        'inferred_width' => explicit_dimensions[1].nil?,
-        'inferred_thickness' => explicit_dimensions[2].nil?,
+        'inferred_length' => dimension_is_inferred[0],
+        'inferred_width' => dimension_is_inferred[1],
+        'inferred_thickness' => dimension_is_inferred[2],
+        'geometry_dimensions_reliable' => geometry_reliable,
         'grain' => attrs.call('grain').to_s,
         'edge_treatment' => attrs.call('edge_treatment').to_s,
         'notes' => attrs.call('notes').to_s,
-        'inferred' => explicit_dimensions.any?(&:nil?),
+        'inferred' => dimension_is_inferred.any?,
         'explicit_length_text' => explicit_dimensions[0] ? format_length(explicit_dimensions[0]) : '',
         'explicit_width_text' => explicit_dimensions[1] ? format_length(explicit_dimensions[1]) : '',
         'explicit_thickness_text' => explicit_dimensions[2] ? format_length(explicit_dimensions[2]) : '',
@@ -256,6 +262,19 @@ module SketchupShopDocs
         'thickness_text' => format_length(dimensions[2]),
         'quantity' => 1
       }
+    end
+
+    def reliable_geometry_bounds?(bounds, vertices)
+      return false if bounds.empty? || [bounds.width, bounds.height, bounds.depth].any? { |dimension| dimension.to_f <= 0.0 }
+
+      corners = 8.times.map { |index| bounds.corner(index) }
+      corners.all? do |corner|
+        vertices.any? do |vertex|
+          (vertex.x - corner.x).abs <= GEOMETRY_CORNER_TOLERANCE &&
+            (vertex.y - corner.y).abs <= GEOMETRY_CORNER_TOLERANCE &&
+            (vertex.z - corner.z).abs <= GEOMETRY_CORNER_TOLERANCE
+        end
+      end
     end
 
     def manufacturing_notes(part)
@@ -299,6 +318,7 @@ module SketchupShopDocs
           grouped[key]['quantity'] += 1
           grouped[key]['entity_ids'] << part['entity_id']
           grouped[key]['inferred'] ||= part['inferred']
+          grouped[key]['geometry_dimensions_reliable'] &&= part['geometry_dimensions_reliable']
           %w[inferred_length inferred_width inferred_thickness].each do |dimension|
             grouped[key][dimension] ||= part[dimension]
           end

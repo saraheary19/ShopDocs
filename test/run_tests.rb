@@ -16,6 +16,7 @@ module ShopDocsUnitTests
     test_stock_unit_normalization
     test_parse_length_inputs
     test_explicit_part_dimensions
+    test_geometry_dimension_confidence
     test_material_form_fields
     test_catalog_stock_sizes_always_visible
     test_legacy_material_migration
@@ -116,6 +117,19 @@ module ShopDocsUnitTests
     assert_raises(ArgumentError, 'non-positive explicit dimension is rejected') do
       analyzer.parse_part_dimensions('length' => '0 in', 'width' => '', 'thickness' => '')
     end
+  end
+
+  def self.test_geometry_dimension_confidence
+    analyzer = SketchupShopDocs::Analyzer
+    bounds = Geom::BoundingBox.new
+    corners = [0.0, 10.0].product([0.0, 4.0], [0.0, 0.75]).map do |x, y, z|
+      Geom::Point3d.new(x, y, z)
+    end
+    corners.each { |corner| bounds.add(corner) }
+
+    assert_equal(true, analyzer.reliable_geometry_bounds?(bounds, corners), 'complete box corners make geometry bounds reliable')
+    assert_equal(false, analyzer.reliable_geometry_bounds?(bounds, corners[1..-1]), 'a missing box corner keeps geometry dimensions inferred')
+    assert_equal(false, analyzer.reliable_geometry_bounds?(Geom::BoundingBox.new, []), 'empty geometry bounds are not reliable')
   end
 
   def self.test_default_catalog_size
@@ -457,8 +471,8 @@ module ShopDocsUnitTests
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
     reports = File.read(File.join(root, 'shop_docs', 'reports.rb'))
 
-    assert_equal(true, loader.include?("VERSION = '0.2.15'"), 'extension version bumped to 0.2.15')
-    assert_equal(true, html.include?('v0.2.15'), 'UI displays the current extension version')
+    assert_equal(true, loader.include?("VERSION = '0.2.16'"), 'extension version bumped to 0.2.16')
+    assert_equal(true, html.include?('v0.2.16'), 'UI displays the current extension version')
     assert_equal(true, html.include?('id="cut-warnings"'), 'cut list shows validation warnings')
     assert_equal(true, html.include?('id="toggle-parts-scope"'), 'parts view provides toggle to show all parts')
     assert_equal(true, html.include?('id="part-dialog"'), 'part editor opens in a modal dialog')
@@ -496,7 +510,7 @@ module ShopDocsUnitTests
     assert_equal(true, parts_table.include?('<th class="part-identity">Part</th>'), 'parts table combines part and hierarchy under one header')
     assert_equal(false, parts_table.include?('<th>Hierarchy</th><th>Part</th>'), 'parts table no longer uses separate name and hierarchy columns')
     assert_equal(true, parts_table.include?('<col class="part-column">'), 'parts table defines explicit column widths')
-    assert_equal(true, parts_table.include?('aria-label="Part data status"'), 'warning icon header remains accessible')
+    assert_equal(true, parts_table.include?('aria-label="Other part warnings"'), 'warning icon header describes remaining warnings')
     assert_equal(true, js.include?('class="part-identity"'), 'part name and hierarchy share a table cell')
     assert_equal(true, js.include?('class="part-hierarchy">${escapeHtml(part.hierarchy_text)}'), 'hierarchy is displayed beneath the part name')
     assert_equal(true, js.include?("warningMarker('Dimension inferred'"), 'inferred-dimension warning marker has accessible text')

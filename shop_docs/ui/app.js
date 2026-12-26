@@ -202,7 +202,9 @@
     const dims = [focused.inferred_length_text, focused.inferred_width_text, focused.inferred_thickness_text].filter(Boolean).join(' × ');
     const summary = byId('part-model-summary');
     summary.textContent = dims
-      ? `Geometry estimate: ${dims}. Enter finished dimensions below to override estimates.`
+      ? (focused.geometry_dimensions_reliable
+        ? `Reliable dimensions from geometry: ${dims}. Enter finished dimensions below only to override them.`
+        : `Geometry estimate: ${dims}. Enter finished dimensions below to override estimates.`)
       : 'Enter finished dimensions below to override geometry estimates.';
     const entityId = focused.entity_id || (focused.entity_ids && focused.entity_ids[0]) || '';
     form.elements.namedItem('entity_id').value = valueOrEmpty(entityId);
@@ -215,7 +217,9 @@
       const input = form.elements.namedItem(key);
       input.value = valueOrEmpty(focused[`explicit_${key}_text`]);
       const estimate = focused[`inferred_${key}_text`];
-      input.placeholder = estimate ? `Estimate: ${estimate}` : 'Use geometry estimate';
+      input.placeholder = estimate
+        ? `${focused.geometry_dimensions_reliable ? 'Geometry' : 'Estimate'}: ${estimate}`
+        : 'Use geometry estimate';
     });
     renderMaterialOptions(focused.material_id);
     renderDetectedMaterial(focused);
