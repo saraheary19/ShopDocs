@@ -61,6 +61,9 @@ module SketchupShopDocs
         materials = ensure_default_materials(materials, DEFAULT_MATERIALS + DEFAULT_LUMBER_MATERIALS)
         Sketchup.write_default(EXTENSION_NAME, DEFAULT_CATALOG_REPAIRED_KEY, true)
       end
+      if materials.empty?
+        materials = ensure_default_materials(materials, DEFAULT_MATERIALS + DEFAULT_LUMBER_MATERIALS)
+      end
       materials
     rescue JSON::ParserError, TypeError => error
       raise ArgumentError, "The saved Shop Docs material catalog could not be read: #{error.message}"

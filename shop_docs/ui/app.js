@@ -1,7 +1,6 @@
 (() => {
   let state = null;
   let editingMaterialId = null;
-  let openPartDialogAfterRender = false;
   let partDialogOpener = null;
   let pendingPartSave = false;
   let showAllParts = false;
@@ -80,11 +79,10 @@
     if (focusTarget) focusTarget.focus();
   }
 
-  function openPartDialog(partOverride) {
-    const target = partOverride || (state && state.focused && state.focused[0]);
-    if (!target) return;
+  function openPartDialog(part) {
+    if (!part) return;
 
-    populatePartForm(target);
+    populatePartForm(part);
     partDialogOpener = openModal('part-dialog', document.activeElement, '#part-form input[name="name"]');
   }
 
@@ -94,7 +92,7 @@
     pendingPartSave = false;
     const opener = partDialogOpener;
     partDialogOpener = null;
-    closeModal('part-dialog', opener, '#edit-focused-part');
+    closeModal('part-dialog', opener, null);
   }
 
   function openMaterialDialog() {
@@ -111,18 +109,29 @@
   }
 
   function renderMaterialOptions(selectedId) {
-    const options = ['<option value="">Unassigned</option>'].concat(((state && state.materials) || []).map((material) =>
+    const select = byId('part-material');
+    const materials = (state && state.materials) || [];
+    const options = ['<option value="">Unassigned</option>'].concat(materials.map((material) =>
       `<option value="${escapeHtml(material.id)}">${escapeHtml(material.name)}</option>`
     ));
-    byId('part-material').innerHTML = options.join('');
-    byId('part-material').value = selectedId || '';
+    select.innerHTML = options.join('');
+    const matched = materials.find((material) =>
+      material.id === selectedId || (Array.isArray(material.legacy_ids) && material.legacy_ids.includes(selectedId))
+    );
+    select.value = matched ? matched.id : '';
   }
 
   function renderDetectedMaterial(part) {
     const note = byId('part-material-note');
+    const materials = (state && state.materials) || [];
     const modelMaterial = part.sketchup_material_name || '';
+    if (materials.length === 0) {
+      note.textContent = 'No catalog materials are loaded yet. Add or import materials in the Materials tab.';
+      note.hidden = false;
+      return;
+    }
     if (modelMaterial) {
-      const selectedMaterial = (state.materials || []).find((material) => material.id === part.material_id);
+      const selectedMaterial = materials.find((material) => material.id === part.material_id);
       if (selectedMaterial && selectedMaterial.name.trim().toLowerCase() === modelMaterial.trim().toLowerCase()) {
         note.textContent = `Detected SketchUp material: ${modelMaterial} (matched to the catalog).`;
       } else if (selectedMaterial) {
@@ -190,10 +199,10 @@
     emptyState.textContent = filtered
       ? 'No lower groups or components found inside the selected object.'
       : 'No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.';
-    byId('parts-table').innerHTML = parts.map((part) => {
+    byId('parts-table').innerHTML = parts.map((part, index) => {
       const id = (part.entity_ids && part.entity_ids[0]) || '';
       const dataBadge = part.inferred ? '<span class="badge">Check dimensions</span>' : '<span class="data-badge">Ready</span>';
-      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${dataBadge}</td><td><button class="button button-quiet" data-action="edit-part" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
+      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${dataBadge}</td><td><button class="button button-quiet" data-action="edit-part" data-index="${index}" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
     }).join('');
 
     const focused = focusedList[0];
@@ -201,12 +210,6 @@
     byId('focus-status').textContent = focused
       ? (focused.is_part ? 'Leaf part; included automatically' : 'Assembly/container; showing lower components')
       : 'Select a group or component in the model to filter to its lower components';
-    byId('edit-focused-part').hidden = !focused;
-
-    const partDialog = byId('part-dialog');
-    if (focused && !partDialog.hidden && !pendingPartSave) return;
-    if (focused && partDialog.hidden) return;
-    if (!focused && !partDialog.hidden) closePartDialog();
   }
 
   function renderMaterials() {
@@ -309,10 +312,6 @@
     renderProject();
     renderWarnings();
     renderCutBuffer();
-    if (openPartDialogAfterRender) {
-      openPartDialogAfterRender = false;
-      if (state.focused && state.focused[0]) openPartDialog();
-    }
   }
 
   function showMessage(message, isError) {
@@ -358,19 +357,20 @@
     if (action === 'export') callRuby('exportDocuments');
     if (action === 'edit-part') {
       const { rows } = currentPartRows();
-      const row = rows.find((part) => (part.entity_ids && part.entity_ids[0]) === id) ||
+      const rowIndex = Number(button.dataset.index);
+      const row = (Number.isInteger(rowIndex) && rows[rowIndex]) ||
+        rows.find((part) => (part.entity_ids && part.entity_ids[0]) === id) ||
         ((state && state.parts) || []).find((part) => (part.entity_ids && part.entity_ids[0]) === id);
       if (row) {
         openPartDialog(row);
       } else {
-        openPartDialogAfterRender = callRuby('focusEntity', id);
+        showMessage('Could not find that part row. Click Analyze model and try again.', true);
       }
     }
     if (action === 'toggle-parts-scope') {
       showAllParts = !showAllParts;
       renderParts();
     }
-    if (action === 'edit-focused-part') openPartDialog();
     if (action === 'close-part-dialog') closePartDialog();
     if (action === 'new-material') { editingMaterialId = null; resetMaterialForm(); setTab('materials'); openMaterialDialog(); }
     if (action === 'edit-material') {

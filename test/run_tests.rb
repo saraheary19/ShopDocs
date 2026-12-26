@@ -359,11 +359,12 @@ module ShopDocsUnitTests
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
     reports = File.read(File.join(root, 'shop_docs', 'reports.rb'))
 
-    assert_equal(true, loader.include?("VERSION = '0.2.3'"), 'extension version bumped to 0.2.3')
+    assert_equal(true, loader.include?("VERSION = '0.2.6'"), 'extension version bumped to 0.2.6')
     assert_equal(true, html.include?('id="cut-warnings"'), 'cut list shows validation warnings')
     assert_equal(true, html.include?('id="toggle-parts-scope"'), 'parts view provides toggle to show all parts')
     assert_equal(true, html.include?('id="part-dialog"'), 'part editor opens in a modal dialog')
-    assert_equal(true, html.include?('id="edit-focused-part"'), 'selection bar provides an Edit button')
+    assert_equal(false, html.include?('id="edit-focused-part"'), 'selection bar has no Edit button for the parent component')
+    assert_equal(true, js.include?('data-index="${index}"'), 'part row Edit button binds to the clicked row index')
     part_form = html[/<form id="part-form".*?<\/form>/m]
     raise 'part form was not found' unless part_form
     %w[name material_id grain edge_treatment notes].each do |field|
@@ -379,6 +380,8 @@ module ShopDocsUnitTests
     assert_equal(true, js.include?('data-action="duplicate-material"'), 'materials table supports duplicating materials')
     assert_equal(true, reports.include?('Geom::Bounds2d.new'), 'LayOut entities use Geom::Bounds2d')
     assert_equal(true, reports.include?('GROW_MODE_BOUNDED'), 'LayOut text blocks wrap within page margins')
+    materials_src = File.read(File.join(root, 'shop_docs', 'materials.rb'))
+    assert_equal(true, materials_src.include?('if materials.empty?'), 'empty catalog restores default materials')
   end
 
   def self.part(entity_id, hierarchy_path, hierarchy_order)

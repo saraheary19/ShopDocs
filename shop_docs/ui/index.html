@@ -9,7 +9,7 @@
 <body>
   <main id="workspace" class="workspace">
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">SD</span><div><p class="eyebrow">Workshop tools</p><h1>Shop Docs <span id="app-version" class="version-tag">v0.2.3</span></h1></div></div>
+      <div class="brand"><span class="brand-mark">SD</span><div><p class="eyebrow">Workshop tools</p><h1>Shop Docs <span id="app-version" class="version-tag">v0.2.6</span></h1></div></div>
       <div class="top-actions"><span id="connection" class="status">Connecting</span><button class="button button-secondary" data-action="analyze">Analyze model</button><button class="button button-primary" data-action="export">Export packet</button></div>
     </header>
     <nav class="tabs" aria-label="Shop Docs sections">
@@ -25,9 +25,8 @@
         <div class="selection-info">
           <p class="eyebrow">Selection</p>
           <h3 id="focus-title">No component selected</h3>
-          <span id="focus-status" class="muted">Select a group or component in the model to edit it</span>
+          <span id="focus-status" class="muted">Select a group or component in the model to filter to its lower components</span>
         </div>
-        <button id="edit-focused-part" class="button button-primary" type="button" data-action="edit-focused-part" hidden>Edit</button>
       </section>
       <div class="table-wrap"><table><thead><tr><th>Hierarchy</th><th>Part</th><th>Material</th><th>Qty</th><th>Length</th><th>Width</th><th>Thickness</th><th>Data</th><th></th></tr></thead><tbody id="parts-table"></tbody></table><div id="empty-parts" class="empty-state">No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.</div></div>
       <div id="warnings" class="warnings" hidden></div>
