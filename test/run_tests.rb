@@ -16,17 +16,22 @@ module ShopDocsUnitTests
     test_stock_unit_normalization
     test_parse_length_inputs
     test_material_form_fields
+    test_catalog_stock_sizes_always_visible
     test_legacy_material_migration
     test_cut_buffer_recovery
     test_material_stock_size_allocation
+    test_editing_detected_material_adds_catalog_entry
     test_board_fit_counts
     test_sheet_fit_counts
     test_repeated_part_grouping
     test_selection_descendant_filtering
+    test_cut_list_selection_sync
     test_manufacturing_notes
     test_report_helpers
     test_report_buy_list_stock_size
     test_extension_version_and_ui_contracts
+    test_compact_parts_table
+    test_cut_buffer_preset_list
   ].freeze
 
   def self.assert_equal(expected, actual, label)
@@ -162,6 +167,18 @@ module ShopDocsUnitTests
     end
   end
 
+  def self.test_catalog_stock_sizes_always_visible
+    root = File.expand_path('..', __dir__)
+    js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
+    css = File.read(File.join(root, 'shop_docs', 'ui', 'styles.css'))
+
+    assert_equal(true, js.include?('<ul class="catalog-stock-sizes">'), 'catalog stock sizes render as a visible list')
+    assert_equal(true, js.include?('class="catalog-stock-marker" aria-hidden="true">&#9656;'), 'stock size rows use decorative triangle markers')
+    assert_equal(true, js.include?('const stockSizes = Array.isArray(material.stock_sizes_text)'), 'stock size display handles missing formatted sizes')
+    assert_equal(true, js.include?(": 'Not set'"), 'materials without stock sizes keep the empty-state label')
+    assert_equal(true, css.include?('.catalog-stock-sizes li + li { border-top:'), 'stock size list separates visible entries')
+  end
+
   def self.test_legacy_material_migration
     materials = SketchupShopDocs::Materials
     legacy_entries = [
@@ -275,6 +292,21 @@ module ShopDocsUnitTests
     assert_equal(true, no_fit.first['estimate_note'].include?('No configured stock size'), 'no-fitting profile explains estimate')
   end
 
+  def self.test_editing_detected_material_adds_catalog_entry
+    root = File.expand_path('..', __dir__)
+    main = File.read(File.join(root, 'shop_docs', 'main.rb'))
+    js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
+    material = SketchupShopDocs::Materials.normalize('name' => 'Model-only finish', 'type' => 'other')
+
+    assert_equal('other', material['type'], 'detected materials do not assume a purchase category')
+    assert_equal([], material['stock_sizes'], 'detected materials need purchase stock sizes added')
+    assert_equal(true, main.include?("add_action_callback('ensureDetectedMaterial')"), 'part editing can ensure a detected material')
+    assert_equal(true, main.include?("Materials.upsert('name' => material_name, 'type' => 'other')"), 'uncatalogued model materials are saved to the catalog')
+    assert_equal(true, js.include?("callRuby('ensureDetectedMaterial', modelMaterial)"), 'part editing catalogs a missing SketchUp material')
+    assert_equal(true, js.include?('pendingPartEditEntityId'), 'part editor waits for the refreshed catalog state')
+    assert_equal(true, js.include?('Add them in the Materials tab before estimating quantities.'), 'part editor warns that purchase sizes are required')
+  end
+
   def self.test_board_fit_counts
     analyzer = SketchupShopDocs::Analyzer
     assert_equal(1, analyzer.estimate_board_count([[24, 4, 1, 3]], 72, 0), 'three 24-inch parts fit a 6-foot board')
@@ -315,6 +347,35 @@ module ShopDocsUnitTests
     assert_equal(['102'], analyzer.filter_parts_for_selection(parts, ['drawer-a']).map { |p| p['entity_id'] }, 'selecting sub-assembly keeps only its lower parts')
     assert_equal(['201'], analyzer.filter_parts_for_selection(parts, ['201']).map { |p| p['entity_id'] }, 'selecting leaf part keeps that part')
     assert_equal([], analyzer.filter_parts_for_selection(parts, []), 'empty selection returns no filtered subset')
+  end
+
+  def self.test_cut_list_selection_sync
+    root = File.expand_path('..', __dir__)
+    analyzer = SketchupShopDocs::Analyzer
+    materials = SketchupShopDocs::Materials
+    parts = [
+      part('101', ['Cabinet A', 'Carcass'], [0, 0, 0]).merge('ancestor_ids' => %w[cab-a carcass-a]),
+      part('102', ['Cabinet A', 'Drawer'], [0, 1, 0]).merge('ancestor_ids' => %w[cab-a drawer-a]),
+      part('201', ['Cabinet B', 'Carcass'], [1, 0, 0]).merge('ancestor_ids' => %w[cab-b carcass-b])
+    ]
+    material = materials.normalize(
+      'id' => 'birch',
+      'name' => 'Birch',
+      'type' => 'lumber',
+      'stock_sizes' => [{ 'length' => 72, 'width' => 4, 'thickness' => 1 }]
+    )
+    material_index = { material['id'] => material }
+    focused_parts = analyzer.group_parts(analyzer.filter_parts_for_selection(parts, ['cab-a']))
+    all_buy_list = analyzer.build_buy_list(analyzer.group_parts(parts), material_index, 0.125, [material])
+    focused_buy_list = analyzer.build_buy_list(focused_parts, material_index, 0.125, [material])
+    analyzer_src = File.read(File.join(root, 'shop_docs', 'analyzer.rb'))
+    js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
+
+    assert_equal(3, all_buy_list.sum { |row| row['required_count'] }, 'full-model purchase summary includes every part')
+    assert_equal(2, focused_buy_list.sum { |row| row['required_count'] }, 'focused purchase summary includes selected descendants only')
+    assert_equal(true, analyzer_src.include?("'focused_buy_list' => focused_buy_list"), 'analysis returns a focused purchase summary')
+    assert_equal(true, js.include?('const hasFocusedSelection = (state.focused || []).length > 0 && Array.isArray(state.focused_parts);'), 'cut list detects active model selection')
+    assert_equal(true, js.include?('const buyList = hasFocusedSelection ? (state.focused_buy_list || []) : (state.buy_list || []);'), 'cut list and purchase summary use the same selection')
   end
 
   def self.test_manufacturing_notes
@@ -359,7 +420,7 @@ module ShopDocsUnitTests
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
     reports = File.read(File.join(root, 'shop_docs', 'reports.rb'))
 
-    assert_equal(true, loader.include?("VERSION = '0.2.6'"), 'extension version bumped to 0.2.6')
+    assert_equal(true, loader.include?("VERSION = '0.2.12'"), 'extension version bumped to 0.2.12')
     assert_equal(true, html.include?('id="cut-warnings"'), 'cut list shows validation warnings')
     assert_equal(true, html.include?('id="toggle-parts-scope"'), 'parts view provides toggle to show all parts')
     assert_equal(true, html.include?('id="part-dialog"'), 'part editor opens in a modal dialog')
@@ -382,6 +443,38 @@ module ShopDocsUnitTests
     assert_equal(true, reports.include?('GROW_MODE_BOUNDED'), 'LayOut text blocks wrap within page margins')
     materials_src = File.read(File.join(root, 'shop_docs', 'materials.rb'))
     assert_equal(true, materials_src.include?('if materials.empty?'), 'empty catalog restores default materials')
+  end
+
+  def self.test_compact_parts_table
+    root = File.expand_path('..', __dir__)
+    html = File.read(File.join(root, 'shop_docs', 'ui', 'index.html'))
+    js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
+    css = File.read(File.join(root, 'shop_docs', 'ui', 'styles.css'))
+    parts_panel = html[/<section id="panel-parts".*?<\/section>/m]
+    raise 'parts panel was not found' unless parts_panel
+
+    assert_equal(true, parts_panel.include?('<th class="part-identity">Part</th>'), 'parts table combines part and hierarchy under one header')
+    assert_equal(false, parts_panel.include?('<th>Hierarchy</th><th>Part</th>'), 'parts table no longer uses separate name and hierarchy columns')
+    assert_equal(true, parts_panel.include?('<col class="part-column">'), 'parts table defines explicit column widths')
+    assert_equal(true, parts_panel.include?('aria-label="Part data status"'), 'warning icon header remains accessible')
+    assert_equal(true, js.include?('class="part-identity"'), 'part name and hierarchy share a table cell')
+    assert_equal(true, js.include?('class="part-hierarchy">${escapeHtml(part.hierarchy_text)}'), 'hierarchy is displayed beneath the part name')
+    assert_equal(true, js.include?('role="img" aria-label="Check dimensions"'), 'warning status icon has accessible text')
+    assert_equal(true, css.include?('.parts-table { table-layout: fixed; }'), 'parts table uses fixed column layout')
+    assert_equal(true, css.include?('.parts-table .part-actions { padding-right: 4px;'), 'edit action column uses compact spacing')
+  end
+
+  def self.test_cut_buffer_preset_list
+    root = File.expand_path('..', __dir__)
+    html = File.read(File.join(root, 'shop_docs', 'ui', 'index.html'))
+    js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
+    cut_buffer_control = html[/<select id="cut-buffer".*?<\/select>/m]
+    raise 'cut buffer selector was not found' unless cut_buffer_control
+
+    assert_equal(false, cut_buffer_control.include?('value="0"'), 'zero is not a cut buffer preset')
+    assert_equal(false, cut_buffer_control.include?('>None</option>'), 'None is not listed in the cut buffer presets')
+    assert_equal(true, cut_buffer_control.include?('value="custom"'), 'custom cut buffer remains available')
+    assert_equal(true, js.include?("select.value = isPreset ? value : 'custom'"), 'saved non-preset values remain editable as custom')
   end
 
   def self.part(entity_id, hierarchy_path, hierarchy_order)

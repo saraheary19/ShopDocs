@@ -118,6 +118,7 @@ module SketchupShopDocs
     @dialog.add_action_callback('setCutBuffer') { |_context, value| set_cut_buffer(value) }
     @dialog.add_action_callback('focusEntity') { |_context, id| focus_entity(id) }
     @dialog.add_action_callback('savePart') { |_context, data| save_part(data) }
+    @dialog.add_action_callback('ensureDetectedMaterial') { |_context, name| ensure_detected_material(name) }
     @dialog.add_action_callback('saveProject') { |_context, data| save_project(data) }
     @dialog.add_action_callback('saveMaterial') { |_context, data| save_material(data) }
     @dialog.add_action_callback('deleteMaterial') { |_context, id| delete_material(id) }
@@ -153,6 +154,17 @@ module SketchupShopDocs
     send_initial_state
   rescue StandardError => error
     model.abort_operation if operation_open && model && model.valid?
+    notify_error(error)
+  end
+
+  def ensure_detected_material(name)
+    material_name = name.to_s.strip
+    raise ArgumentError, 'A detected SketchUp material must have a name.' if material_name.empty?
+
+    existing = Analyzer.catalog_material_for_name(material_name, Materials.all)
+    Materials.upsert('name' => material_name, 'type' => 'other') unless existing
+    send_initial_state
+  rescue StandardError => error
     notify_error(error)
   end
 

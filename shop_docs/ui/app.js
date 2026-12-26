@@ -3,6 +3,7 @@
   let editingMaterialId = null;
   let partDialogOpener = null;
   let pendingPartSave = false;
+  let pendingPartEditEntityId = null;
   let showAllParts = false;
   let lastFocusedKey = '';
   let materialDialogOpener = null;
@@ -115,23 +116,37 @@
       `<option value="${escapeHtml(material.id)}">${escapeHtml(material.name)}</option>`
     ));
     select.innerHTML = options.join('');
-    const matched = materials.find((material) =>
-      material.id === selectedId || (Array.isArray(material.legacy_ids) && material.legacy_ids.includes(selectedId))
-    );
+    const matched = catalogMaterialForId(selectedId);
     select.value = matched ? matched.id : '';
+  }
+
+  function catalogMaterialForId(selectedId) {
+    const id = selectedId === null || selectedId === undefined ? '' : String(selectedId);
+    if (!id) return null;
+
+    return ((state && state.materials) || []).find((material) =>
+      String(material.id) === id ||
+      (Array.isArray(material.legacy_ids) && material.legacy_ids.some((legacyId) => String(legacyId) === id))
+    ) || null;
   }
 
   function renderDetectedMaterial(part) {
     const note = byId('part-material-note');
     const materials = (state && state.materials) || [];
     const modelMaterial = part.sketchup_material_name || '';
+    const selectedMaterial = catalogMaterialForId(part.material_id);
     if (materials.length === 0) {
       note.textContent = 'No catalog materials are loaded yet. Add or import materials in the Materials tab.';
       note.hidden = false;
       return;
     }
+    if (selectedMaterial && selectedMaterial.type !== 'hardware' &&
+      (!Array.isArray(selectedMaterial.stock_sizes) || selectedMaterial.stock_sizes.length === 0)) {
+      note.textContent = `Catalog material ${selectedMaterial.name} has no purchase stock sizes. Add them in the Materials tab before estimating quantities.`;
+      note.hidden = false;
+      return;
+    }
     if (modelMaterial) {
-      const selectedMaterial = materials.find((material) => material.id === part.material_id);
       if (selectedMaterial && selectedMaterial.name.trim().toLowerCase() === modelMaterial.trim().toLowerCase()) {
         note.textContent = `Detected SketchUp material: ${modelMaterial} (matched to the catalog).`;
       } else if (selectedMaterial) {
@@ -201,8 +216,10 @@
       : 'No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.';
     byId('parts-table').innerHTML = parts.map((part, index) => {
       const id = (part.entity_ids && part.entity_ids[0]) || '';
-      const dataBadge = part.inferred ? '<span class="badge">Check dimensions</span>' : '<span class="data-badge">Ready</span>';
-      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${dataBadge}</td><td><button class="button button-quiet" data-action="edit-part" data-index="${index}" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
+      const dataBadge = part.inferred
+        ? '<span class="badge part-status-icon" role="img" aria-label="Check dimensions" title="Check dimensions">&#9888;</span>'
+        : '<span class="data-badge part-status-icon" role="img" aria-label="Ready" title="Ready">&#10003;</span>';
+      return `<tr><td class="part-identity"><span class="part-name">${escapeHtml(part.name)}</span><span class="part-hierarchy">${escapeHtml(part.hierarchy_text)}</span></td><td class="part-material">${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td class="part-data-status">${dataBadge}</td><td class="part-actions"><button class="button button-quiet" data-action="edit-part" data-index="${index}" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
     }).join('');
 
     const focused = focusedList[0];
@@ -216,8 +233,11 @@
     const materials = (state && state.materials) || [];
     byId('empty-materials').hidden = materials.length > 0;
     byId('materials-table').innerHTML = materials.map((material) => {
-      const stock = (material.stock_sizes_text || []).join('; ');
-      return `<tr><td>${escapeHtml(material.name)}</td><td>${escapeHtml(typeLabel(material.type))}</td><td>${escapeHtml(stock || 'Not set')}</td><td>${escapeHtml(material.purchase_unit || 'unit')}</td><td><button class="button button-quiet" data-action="edit-material" data-id="${escapeHtml(material.id)}">Edit</button> <button class="button button-quiet" data-action="duplicate-material" data-id="${escapeHtml(material.id)}">Duplicate</button> <button class="button button-quiet" data-action="delete-material" data-id="${escapeHtml(material.id)}">Remove</button></td></tr>`;
+      const stockSizes = Array.isArray(material.stock_sizes_text) ? material.stock_sizes_text.filter(Boolean) : [];
+      const stock = stockSizes.length
+        ? `<ul class="catalog-stock-sizes">${stockSizes.map((size) => `<li><span class="catalog-stock-marker" aria-hidden="true">&#9656;</span><span>${escapeHtml(size)}</span></li>`).join('')}</ul>`
+        : 'Not set';
+      return `<tr><td>${escapeHtml(material.name)}</td><td>${escapeHtml(typeLabel(material.type))}</td><td>${stock}</td><td>${escapeHtml(material.purchase_unit || 'unit')}</td><td><button class="button button-quiet" data-action="edit-material" data-id="${escapeHtml(material.id)}">Edit</button> <button class="button button-quiet" data-action="duplicate-material" data-id="${escapeHtml(material.id)}">Duplicate</button> <button class="button button-quiet" data-action="delete-material" data-id="${escapeHtml(material.id)}">Remove</button></td></tr>`;
     }).join('');
 
     const dialog = byId('material-dialog');
@@ -258,12 +278,14 @@
   }
 
   function renderCutList() {
-    const parts = (state && state.parts) || [];
+    const hasFocusedSelection = (state.focused || []).length > 0 && Array.isArray(state.focused_parts);
+    const parts = hasFocusedSelection ? state.focused_parts : (state.parts || []);
+    const buyList = hasFocusedSelection ? (state.focused_buy_list || []) : (state.buy_list || []);
     byId('cut-parts-table').innerHTML = parts.map((part) => {
       const notes = part.notes_summary !== undefined ? part.notes_summary : part.notes;
       return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${escapeHtml(notes)}</td></tr>`;
     }).join('');
-    byId('buy-table').innerHTML = ((state && state.buy_list) || []).map((row) => {
+    byId('buy-table').innerHTML = buyList.map((row) => {
       const area = row.required_area ? `${Number(row.required_area).toFixed(1)} sq in` : '';
       const amount = row.suggested_quantity == null ? 'Not estimated' : `${row.suggested_quantity} ${row.purchase_unit}`;
       return `<tr><td>${escapeHtml(row.material_name)}</td><td>${escapeHtml(row.stock_size_text || '')}</td><td>${escapeHtml(row.required_length_text)}</td><td>${escapeHtml(area)}</td><td>${escapeHtml(amount)}</td><td>${escapeHtml(row.estimate_note)}</td></tr>`;
@@ -318,6 +340,7 @@
     if (isError) {
       pendingMaterialSave = false;
       pendingPartSave = false;
+      pendingPartEditEntityId = null;
     }
     const notice = byId('notice');
     notice.textContent = message;
@@ -362,6 +385,13 @@
         rows.find((part) => (part.entity_ids && part.entity_ids[0]) === id) ||
         ((state && state.parts) || []).find((part) => (part.entity_ids && part.entity_ids[0]) === id);
       if (row) {
+        const modelMaterial = (row.sketchup_material_name || '').trim();
+        if (modelMaterial && !catalogMaterialForId(row.material_id)) {
+          pendingPartEditEntityId = row.entity_id || (row.entity_ids && row.entity_ids[0]) || id;
+          if (callRuby('ensureDetectedMaterial', modelMaterial)) return;
+          pendingPartEditEntityId = null;
+          return;
+        }
         openPartDialog(row);
       } else {
         showMessage('Could not find that part row. Click Analyze model and try again.', true);
@@ -469,6 +499,19 @@
     receiveState(nextState) {
       state = nextState;
       render();
+      if (pendingPartEditEntityId) {
+        const entityId = pendingPartEditEntityId;
+        pendingPartEditEntityId = null;
+        const rows = (state.focused_parts || []).concat(state.parts || []);
+        const row = rows.find((part) =>
+          part.entity_id === entityId || (Array.isArray(part.entity_ids) && part.entity_ids.includes(entityId))
+        );
+        if (row) {
+          openPartDialog(row);
+        } else {
+          showMessage('Could not find that part row after adding its material. Click Analyze model and try again.', true);
+        }
+      }
       if (pendingMaterialSave) {
         editingMaterialId = null;
         closeMaterialDialog();

@@ -83,6 +83,7 @@ module SketchupShopDocs
         filtered = filter_parts_for_selection(parts, focused_ids)
         enrich_grouped_parts(group_parts(filtered), material_index)
       end
+      focused_buy_list = focused_parts && build_buy_list(focused_parts, material_index, cut_buffer, materials)
 
       {
         'version' => defined?(VERSION) ? VERSION : '',
@@ -91,6 +92,7 @@ module SketchupShopDocs
         'focused_parts' => focused_parts,
         'materials' => materials,
         'buy_list' => build_buy_list(grouped_parts, material_index, cut_buffer, materials),
+        'focused_buy_list' => focused_buy_list,
         'warnings' => warnings.uniq,
         'focused' => focused,
         'units' => model.options['UnitsOptions']['LengthUnit'].to_s,

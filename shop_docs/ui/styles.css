@@ -51,9 +51,28 @@ h3 { margin: 0; font-size: 15px; }
 .inline-note { margin-left: 8px; font-weight: 400; }
 .table-wrap { overflow: auto; border: 1px solid var(--line); background: var(--white); }
 table { width: 100%; border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.parts-table { table-layout: fixed; }
+.parts-table .part-column { width: 33%; }
+.parts-table .material-column { width: 15%; }
+.parts-table .quantity-column { width: 7%; }
+.parts-table .dimension-column { width: 11%; }
+.parts-table .part-data-status { width: 4%; }
+.parts-table .part-actions { width: 8%; }
 th { padding: 10px 11px; background: #e2eae4; color: #415a4b; text-align: left; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 td { padding: 9px 11px; border-top: 1px solid #e8ece8; vertical-align: middle; }
 tbody tr:hover { background: #f6f8f5; }
+.parts-table .part-identity, .parts-table .part-material { white-space: normal; overflow-wrap: anywhere; }
+.part-name, .part-hierarchy { display: block; }
+.part-name { font-weight: 700; }
+.part-hierarchy { margin-top: 2px; color: var(--ink-soft); font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
+.part-data-status { width: 32px; min-width: 32px; padding-right: 5px; padding-left: 5px; text-align: center; }
+.part-status-icon { display: inline-block; min-width: 16px; padding: 2px; text-align: center; }
+.parts-table .part-actions { padding-right: 4px; padding-left: 4px; text-align: center; }
+.parts-table .part-actions .button { padding-right: 8px; padding-left: 8px; }
+.catalog-stock-sizes { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.catalog-stock-sizes li { display: grid; grid-template-columns: 12px max-content; align-items: baseline; gap: 5px; padding: 4px 0; white-space: nowrap; }
+.catalog-stock-sizes li + li { border-top: 1px solid #edf0ed; }
+.catalog-stock-marker { color: var(--green); font-size: 12px; font-weight: 800; line-height: 1; }
 .empty-state { padding: 23px; color: var(--ink-soft); font-size: 12px; text-align: center; }
 .editor-section, .material-editor, .project-form, .report-section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
 .selection-bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--line); background: var(--white); }

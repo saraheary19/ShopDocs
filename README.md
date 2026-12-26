@@ -29,7 +29,7 @@ This README is the initial requirements brief. Items marked **Proposed** are sen
 - The tool is a SketchUp Ruby extension, not a standalone application that reads `.skp` files outside SketchUp.
 - **Proposed:** Add a menu command and toolbar button that open a custom `UI::HtmlDialog` interface.
 - Add an extension command to SketchUp's context menu when the user right-clicks a selected component or group. The command should open the extension UI focused on that selected instance, allowing the user to review or edit its manufacturing data.
-- When the Shop Docs dialog is already open, changing the model selection updates the focused part editor while keeping the full part register available.
+- When the Shop Docs dialog is already open, changing the model selection updates the Parts view and the Cut List, including its purchase summary; the Parts tab can still toggle to the full register.
 - The context-menu command must also work for groups/components that are not currently included in the cut list, so users can configure them without first finding them in the full-model list.
 - **Proposed:** Organize the interface into **Parts**, **Cut List**, and **Build Book** views.
 - The UI should support reviewing and editing manufacturing metadata, displaying validation warnings, and choosing output options.
@@ -42,7 +42,7 @@ SketchUp geometry alone does not reliably communicate manufacturing intent. Shop
 - Deepest nested groups and components are included automatically; users do not need to mark them as parts.
 - **Proposed:** Store manufacturing properties in a namespaced SketchUp attribute dictionary, with instance-level values available for variations between instances.
 - **Proposed minimum part fields:** part name or ID, material, finished length, finished width, finished thickness, quantity behavior, and notes.
-- Materials assigned to the part instance or its faces are detected from SketchUp and matched to one reusable catalog material. Stock sizes belong to that catalog material; they do not create separate part materials. Unmatched or mixed SketchUp materials are shown with a warning.
+- Materials assigned to the part instance or its faces are detected from SketchUp and matched to one reusable catalog material. When a part with an uncatalogued SketchUp material is edited, Shop Docs adds it to the catalog and warns that purchase stock sizes still need to be configured. Stock sizes belong to that catalog material; they do not create separate part materials. Mixed SketchUp materials are shown with a warning.
 - **Proposed optional fields:** grain direction, edge treatment, stock dimensions, hardware, part number, and assembly-step reference.
 - Where explicit dimensions are absent, the extension may offer geometry-derived bounding-box dimensions as a reviewable fallback. It must identify inferred values and must not silently present them as confirmed cut dimensions.
 - Nested components and groups must be traversed with their transformations applied so the report represents placed instances and quantities correctly.
