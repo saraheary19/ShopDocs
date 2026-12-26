@@ -140,6 +140,18 @@ module SketchupShopDocs
     data = JSON.parse(json.to_s)
     entity = find_entity(data['entity_id'])
     raise ArgumentError, 'Select a component or group before saving part data.' unless entity && part_entity?(entity)
+    dimension_values = Analyzer.parse_part_dimensions(data)
+    raw_entity_ids = data['entity_ids'].to_s
+    entity_ids = raw_entity_ids.empty? ? [data['entity_id']] : JSON.parse(raw_entity_ids)
+    raise ArgumentError, 'The part list is invalid; refresh it and try again.' unless entity_ids.is_a?(Array)
+
+    entity_ids = (entity_ids.map(&:to_s) + [data['entity_id'].to_s]).reject(&:empty?).uniq
+    dimension_entities = entity_ids.map do |id|
+      target = find_entity(id)
+      raise ArgumentError, 'One or more parts in this row are no longer available; refresh the parts list.' unless target && part_entity?(target)
+
+      target
+    end
 
     model = Sketchup.active_model
     operation_open = false
@@ -148,6 +160,11 @@ module SketchupShopDocs
     %w[name material_id grain edge_treatment notes].each do |key|
       value = data[key].to_s.strip
       value.empty? ? entity.delete_attribute(DICTIONARY, key) : entity.set_attribute(DICTIONARY, key, value)
+    end
+    dimension_entities.each do |target|
+      dimension_values.each do |key, value|
+        value.nil? ? target.delete_attribute(DICTIONARY, key) : target.set_attribute(DICTIONARY, key, value)
+      end
     end
     model.commit_operation
     operation_open = false

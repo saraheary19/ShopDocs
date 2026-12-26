@@ -3,7 +3,7 @@ require 'extensions.rb'
 
 module SketchupShopDocs
   remove_const(:VERSION) if const_defined?(:VERSION)
-  VERSION = '0.2.12'.freeze
+  VERSION = '0.2.15'.freeze
 
   if !file_loaded?(__FILE__)
     extension = SketchupExtension.new('Shop Docs', 'shop_docs/main')

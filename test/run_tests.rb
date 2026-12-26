@@ -15,6 +15,7 @@ module ShopDocsUnitTests
     test_default_catalog_size
     test_stock_unit_normalization
     test_parse_length_inputs
+    test_explicit_part_dimensions
     test_material_form_fields
     test_catalog_stock_sizes_always_visible
     test_legacy_material_migration
@@ -96,6 +97,25 @@ module ShopDocsUnitTests
     assert_in_delta(-1.5, materials.parse_stock_dimension('-1 1/2'), 0.000001, 'negative mixed fraction')
     assert_nil(materials.parse_length(''), 'empty length returns nil')
     assert_nil(materials.parse_stock_dimension('1/0'), 'zero denominator rejected')
+  end
+
+  def self.test_explicit_part_dimensions
+    analyzer = SketchupShopDocs::Analyzer
+    dimensions = analyzer.parse_part_dimensions(
+      'length' => '24 in',
+      'width' => '3 1/2 in',
+      'thickness' => '19 mm'
+    )
+    assert_in_delta(24.0, dimensions['length'], 0.000001, 'explicit length uses parsed dimension')
+    assert_in_delta(3.5, dimensions['width'], 0.000001, 'explicit width supports mixed fractions')
+    assert_in_delta(19.0 / 25.4, dimensions['thickness'], 0.000001, 'explicit thickness supports metric units')
+    assert_nil(analyzer.parse_part_dimensions('length' => '', 'width' => '4 in', 'thickness' => '')['length'], 'blank dimension remains inferred')
+    assert_raises(ArgumentError, 'invalid explicit dimension is rejected') do
+      analyzer.parse_part_dimensions('length' => 'not a size', 'width' => '', 'thickness' => '')
+    end
+    assert_raises(ArgumentError, 'non-positive explicit dimension is rejected') do
+      analyzer.parse_part_dimensions('length' => '0 in', 'width' => '', 'thickness' => '')
+    end
   end
 
   def self.test_default_catalog_size
@@ -368,14 +388,31 @@ module ShopDocsUnitTests
     focused_parts = analyzer.group_parts(analyzer.filter_parts_for_selection(parts, ['cab-a']))
     all_buy_list = analyzer.build_buy_list(analyzer.group_parts(parts), material_index, 0.125, [material])
     focused_buy_list = analyzer.build_buy_list(focused_parts, material_index, 0.125, [material])
+    warning_parts = [
+      part('101', ['Cabinet A'], [0]).merge('name' => 'Selected part', 'material_id' => '', 'inferred' => true, 'inferred_length' => true),
+      part('201', ['Cabinet B'], [1]).merge('name' => 'Unselected part', 'material_id' => '', 'inferred' => true)
+    ]
+    all_part_warnings = analyzer.warnings_for_parts(warning_parts, {}, 0.125)
+    focused_part_warnings = analyzer.warnings_for_parts([warning_parts.first], {}, 0.125)
+    stock_material = materials.normalize('id' => 'unstocked', 'name' => 'Unstocked', 'type' => 'lumber')
+    stock_warning_part = part('301', ['Cabinet C'], [2]).merge('material_id' => 'unstocked', 'inferred' => false)
+    analyzer.warnings_for_parts([stock_warning_part], { 'unstocked' => stock_material }, 0.125)
     analyzer_src = File.read(File.join(root, 'shop_docs', 'analyzer.rb'))
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
 
     assert_equal(3, all_buy_list.sum { |row| row['required_count'] }, 'full-model purchase summary includes every part')
     assert_equal(2, focused_buy_list.sum { |row| row['required_count'] }, 'focused purchase summary includes selected descendants only')
+    assert_equal(true, all_part_warnings.any? { |warning| warning.include?('Unselected part') }, 'full-model warnings include unselected parts')
+    assert_equal(false, focused_part_warnings.any? { |warning| warning.include?('Unselected part') }, 'focused warnings exclude unselected parts')
+    assert_equal(true, focused_part_warnings.any? { |warning| warning.include?('Selected part') }, 'focused warnings retain selected-part issues')
+    assert_equal('Material is not assigned.', warning_parts.first['material_warning'], 'material issues are classified for inline display')
+    assert_equal(true, stock_warning_part['other_warnings'].any? { |warning| warning.include?('stock size') }, 'stock warnings remain available for the warning column')
     assert_equal(true, analyzer_src.include?("'focused_buy_list' => focused_buy_list"), 'analysis returns a focused purchase summary')
+    assert_equal(true, analyzer_src.include?("'focused_warnings' => focused_warnings"), 'analysis returns selection-scoped warnings')
+    assert_equal(true, analyzer_src.include?('global_warnings + warnings_for_parts(focused_parts'), 'focused warnings retain global model warnings')
     assert_equal(true, js.include?('const hasFocusedSelection = (state.focused || []).length > 0 && Array.isArray(state.focused_parts);'), 'cut list detects active model selection')
     assert_equal(true, js.include?('const buyList = hasFocusedSelection ? (state.focused_buy_list || []) : (state.buy_list || []);'), 'cut list and purchase summary use the same selection')
+    assert_equal(true, js.include?('state.focused_warnings'), 'warning panels follow the active model selection')
   end
 
   def self.test_manufacturing_notes
@@ -420,7 +457,8 @@ module ShopDocsUnitTests
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
     reports = File.read(File.join(root, 'shop_docs', 'reports.rb'))
 
-    assert_equal(true, loader.include?("VERSION = '0.2.12'"), 'extension version bumped to 0.2.12')
+    assert_equal(true, loader.include?("VERSION = '0.2.15'"), 'extension version bumped to 0.2.15')
+    assert_equal(true, html.include?('v0.2.15'), 'UI displays the current extension version')
     assert_equal(true, html.include?('id="cut-warnings"'), 'cut list shows validation warnings')
     assert_equal(true, html.include?('id="toggle-parts-scope"'), 'parts view provides toggle to show all parts')
     assert_equal(true, html.include?('id="part-dialog"'), 'part editor opens in a modal dialog')
@@ -431,13 +469,15 @@ module ShopDocsUnitTests
     %w[name material_id grain edge_treatment notes].each do |field|
       assert_equal(true, part_form.include?("name=\"#{field}\""), "part form allows editing #{field}")
     end
-    %w[length width thickness part_number].each do |field|
-      assert_equal(false, part_form.include?("name=\"#{field}\""), "part form excludes model-only field #{field}")
+    %w[length width thickness].each do |field|
+      assert_equal(true, part_form.include?("name=\"#{field}\""), "part form allows explicit #{field}")
     end
+    assert_equal(false, part_form.include?('name="part_number"'), 'part number remains model-only')
     save_part = main[/def save_part\(json\).*?(?=^  def save_project)/m]
     raise 'save_part method was not found' unless save_part
-    assert_equal(true, save_part.include?('%w[name material_id grain edge_treatment notes]'), 'save_part only writes allowed part fields')
-    assert_equal(false, save_part.include?('parsed_dimensions'), 'save_part does not overwrite dimensions')
+    assert_equal(true, save_part.include?('Analyzer.parse_part_dimensions(data)'), 'part save validates and parses explicit dimensions')
+    assert_equal(true, save_part.include?('dimension_entities.each'), 'dimension overrides apply to every aggregated instance')
+    assert_equal(true, js.include?('focused[`explicit_${key}_text`]'), 'part editor distinguishes explicit values from geometry estimates')
     assert_equal(true, js.include?('data-action="duplicate-material"'), 'materials table supports duplicating materials')
     assert_equal(true, reports.include?('Geom::Bounds2d.new'), 'LayOut entities use Geom::Bounds2d')
     assert_equal(true, reports.include?('GROW_MODE_BOUNDED'), 'LayOut text blocks wrap within page margins')
@@ -450,16 +490,18 @@ module ShopDocsUnitTests
     html = File.read(File.join(root, 'shop_docs', 'ui', 'index.html'))
     js = File.read(File.join(root, 'shop_docs', 'ui', 'app.js'))
     css = File.read(File.join(root, 'shop_docs', 'ui', 'styles.css'))
-    parts_panel = html[/<section id="panel-parts".*?<\/section>/m]
-    raise 'parts panel was not found' unless parts_panel
+    parts_table = html[/<table class="parts-table">.*?<\/table>/m]
+    raise 'parts table was not found' unless parts_table
 
-    assert_equal(true, parts_panel.include?('<th class="part-identity">Part</th>'), 'parts table combines part and hierarchy under one header')
-    assert_equal(false, parts_panel.include?('<th>Hierarchy</th><th>Part</th>'), 'parts table no longer uses separate name and hierarchy columns')
-    assert_equal(true, parts_panel.include?('<col class="part-column">'), 'parts table defines explicit column widths')
-    assert_equal(true, parts_panel.include?('aria-label="Part data status"'), 'warning icon header remains accessible')
+    assert_equal(true, parts_table.include?('<th class="part-identity">Part</th>'), 'parts table combines part and hierarchy under one header')
+    assert_equal(false, parts_table.include?('<th>Hierarchy</th><th>Part</th>'), 'parts table no longer uses separate name and hierarchy columns')
+    assert_equal(true, parts_table.include?('<col class="part-column">'), 'parts table defines explicit column widths')
+    assert_equal(true, parts_table.include?('aria-label="Part data status"'), 'warning icon header remains accessible')
     assert_equal(true, js.include?('class="part-identity"'), 'part name and hierarchy share a table cell')
     assert_equal(true, js.include?('class="part-hierarchy">${escapeHtml(part.hierarchy_text)}'), 'hierarchy is displayed beneath the part name')
-    assert_equal(true, js.include?('role="img" aria-label="Check dimensions"'), 'warning status icon has accessible text')
+    assert_equal(true, js.include?("warningMarker('Dimension inferred'"), 'inferred-dimension warning marker has accessible text')
+    assert_equal(true, js.include?('function dimensionCell(part, key)'), 'inferred dimensions receive inline warning markers')
+    assert_equal(true, js.include?('function materialCell(part)'), 'material warnings receive inline warning markers')
     assert_equal(true, css.include?('.parts-table { table-layout: fixed; }'), 'parts table uses fixed column layout')
     assert_equal(true, css.include?('.parts-table .part-actions { padding-right: 4px;'), 'edit action column uses compact spacing')
   end

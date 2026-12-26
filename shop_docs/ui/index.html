@@ -9,7 +9,7 @@
 <body>
   <main id="workspace" class="workspace">
     <header class="topbar">
-      <div class="brand"><span class="brand-mark">SD</span><div><p class="eyebrow">Workshop tools</p><h1>Shop Docs <span id="app-version" class="version-tag">v0.2.6</span></h1></div></div>
+      <div class="brand"><span class="brand-mark">SD</span><div><p class="eyebrow">Workshop tools</p><h1>Shop Docs <span id="app-version" class="version-tag">v0.2.15</span></h1></div></div>
       <div class="top-actions"><span id="connection" class="status">Connecting</span><button class="button button-secondary" data-action="analyze">Analyze model</button><button class="button button-primary" data-action="export">Export packet</button></div>
     </header>
     <nav class="tabs" aria-label="Shop Docs sections">
@@ -54,9 +54,18 @@
       <div id="part-model-summary" class="model-summary"></div>
       <form id="part-form" class="form-grid">
         <input type="hidden" name="entity_id">
+        <input type="hidden" name="entity_ids">
         <label>Part name<input name="name" required placeholder="e.g. Left side"></label>
         <label>Material<select name="material_id" id="part-material"><option value="">Unassigned</option></select></label>
         <p id="part-material-note" class="section-note wide" hidden></p>
+        <div class="wide part-dimensions">
+          <div class="part-dimensions-grid">
+            <label>Length<input name="length" inputmode="decimal" placeholder="Use geometry estimate"></label>
+            <label>Width<input name="width" inputmode="decimal" placeholder="Use geometry estimate"></label>
+            <label>Thickness<input name="thickness" inputmode="decimal" placeholder="Use geometry estimate"></label>
+          </div>
+          <p class="section-note">Enter finished cut dimensions to override geometry estimates. Leave a field blank to keep its estimate. These values do not resize model geometry; unit suffixes such as in, ft, mm, and cm are accepted.</p>
+        </div>
         <label>Grain direction<input name="grain" placeholder="Optional"></label>
         <label>Edge treatment<input name="edge_treatment" placeholder="Optional"></label>
         <label class="wide">Part notes<textarea name="notes" rows="3"></textarea></label>

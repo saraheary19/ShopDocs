@@ -27,6 +27,7 @@ module SketchupShopDocs
 
       walk(model.entities, Geom::Transformation.new, 0, parts, warnings)
       warnings << "The saved cut buffer was invalid and has been reset to #{cut_buffer_text}." if cut_buffer_repaired
+      global_warnings = warnings.dup
       parts.each do |part|
         assigned_material = material_index[part['material_id']]
         detected_material = assigned_material || materials_by_name[material_name_key(part['sketchup_material_name'])] ||
@@ -36,20 +37,7 @@ module SketchupShopDocs
         end
       end
       grouped_parts = enrich_grouped_parts(group_parts(parts), material_index)
-
-      grouped_parts.each do |part|
-        material = material_index[part['material_id']]
-        if part['material_issue'] && !material
-          warnings << "#{part['name']}: #{part['material_issue']}."
-        elsif part['sketchup_material_name'].to_s != '' && !material
-          warnings << "#{part['name']}: SketchUp material '#{part['sketchup_material_name']}' is not in the Shop Docs catalog; add a matching catalog entry for purchase estimates."
-        elsif !material
-          warnings << "#{part['name']}: material is not assigned."
-        elsif material['type'] != 'hardware' && stock_size_for_part(part, material, cut_buffer).nil?
-          warnings << "#{part['name']}: no configured stock size for '#{material['name']}' fits its dimensions; update the catalog stock sizes for purchase estimates."
-        end
-        warnings << "#{part['name']}: one or more dimensions are inferred from geometry." unless part['inferred'] == false
-      end
+      warnings.concat(warnings_for_parts(grouped_parts, material_index, cut_buffer))
 
       analyzed_parts = parts.each_with_object({}) { |part, index| index[part['entity_id']] = part }
       focused = Array(focused_entities).select { |entity| supported_entity?(entity) && entity.valid? }.map do |entity|
@@ -84,6 +72,9 @@ module SketchupShopDocs
         enrich_grouped_parts(group_parts(filtered), material_index)
       end
       focused_buy_list = focused_parts && build_buy_list(focused_parts, material_index, cut_buffer, materials)
+      focused_warnings = if focused_parts
+        (global_warnings + warnings_for_parts(focused_parts, material_index, cut_buffer)).uniq
+      end
 
       {
         'version' => defined?(VERSION) ? VERSION : '',
@@ -94,6 +85,7 @@ module SketchupShopDocs
         'buy_list' => build_buy_list(grouped_parts, material_index, cut_buffer, materials),
         'focused_buy_list' => focused_buy_list,
         'warnings' => warnings.uniq,
+        'focused_warnings' => focused_warnings,
         'focused' => focused,
         'units' => model.options['UnitsOptions']['LengthUnit'].to_s,
         'cut_buffer' => cut_buffer_text
@@ -177,6 +169,45 @@ module SketchupShopDocs
       name.empty? ? "Part #{entity.persistent_id}" : name
     end
 
+    def parse_part_dimensions(values)
+      %w[length width thickness].each_with_object({}) do |key, dimensions|
+        raw = values[key].to_s.strip
+        if raw.empty?
+          dimensions[key] = nil
+          next
+        end
+
+        dimension = Materials.parse_length(raw)
+        unless dimension && dimension.positive?
+          raise ArgumentError, "#{key.capitalize} must be a valid positive dimension."
+        end
+        dimensions[key] = dimension
+      end
+    end
+
+    def warnings_for_parts(parts, material_index, cut_buffer)
+      parts.each_with_object([]) do |part, warnings|
+        material = material_index[part['material_id']]
+        material_warning = nil
+        other_warnings = []
+        if part['material_issue'] && !material
+          material_warning = "#{part['material_issue']}."
+        elsif part['sketchup_material_name'].to_s != '' && !material
+          material_warning = "SketchUp material '#{part['sketchup_material_name']}' is not in the Shop Docs catalog; add a matching catalog entry for purchase estimates."
+        elsif !material
+          material_warning = 'Material is not assigned.'
+        elsif material['type'] != 'hardware' && stock_size_for_part(part, material, cut_buffer).nil?
+          other_warnings << "No configured stock size for '#{material['name']}' fits its dimensions; update the catalog stock sizes for purchase estimates."
+        end
+
+        part['material_warning'] = material_warning
+        part['other_warnings'] = other_warnings
+        warnings << "#{part['name']}: #{material_warning}" if material_warning
+        warnings.concat(other_warnings.map { |warning| "#{part['name']}: #{warning}" })
+        warnings << "#{part['name']}: one or more dimensions are inferred from geometry." unless part['inferred'] == false
+      end
+    end
+
     def describe_entity(entity, transformation = entity.transformation, inherited_material = nil)
       definition = entity.definition
       attrs = lambda { |key| entity.get_attribute(DICTIONARY, key) }
@@ -207,6 +238,9 @@ module SketchupShopDocs
         'length' => dimensions[0],
         'width' => dimensions[1],
         'thickness' => dimensions[2],
+        'inferred_length' => explicit_dimensions[0].nil?,
+        'inferred_width' => explicit_dimensions[1].nil?,
+        'inferred_thickness' => explicit_dimensions[2].nil?,
         'grain' => attrs.call('grain').to_s,
         'edge_treatment' => attrs.call('edge_treatment').to_s,
         'notes' => attrs.call('notes').to_s,
@@ -265,6 +299,9 @@ module SketchupShopDocs
           grouped[key]['quantity'] += 1
           grouped[key]['entity_ids'] << part['entity_id']
           grouped[key]['inferred'] ||= part['inferred']
+          %w[inferred_length inferred_width inferred_thickness].each do |dimension|
+            grouped[key][dimension] ||= part[dimension]
+          end
         else
           grouped[key] = part.merge('entity_ids' => [part['entity_id']])
         end

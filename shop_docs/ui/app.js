@@ -164,18 +164,58 @@
     }
   }
 
+  function warningMarker(label, details) {
+    return `<span class="inline-warning" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(details)}">&#9888;</span>`;
+  }
+
+  function dimensionCell(part, key) {
+    const inferredKey = `inferred_${key}`;
+    const inferred = part[inferredKey] === true ||
+      (part[inferredKey] === undefined && part.inferred === true && !part[`explicit_${key}_text`]);
+    const marker = inferred ? `${warningMarker('Dimension inferred', `${key} inferred from geometry`)} ` : '';
+    return `${marker}${escapeHtml(part[`${key}_text`])}`;
+  }
+
+  function materialCell(part) {
+    const marker = part.material_warning
+      ? `${warningMarker('Material warning', part.material_warning)} `
+      : '';
+    return `${marker}${escapeHtml(part.material_name)}`;
+  }
+
+  function otherWarningsCell(part) {
+    const warnings = Array.isArray(part.other_warnings) ? part.other_warnings : [];
+    if (warnings.length) return warningMarker('Other part warning', warnings.join(' '));
+
+    const hasInlineWarning = !!part.material_warning || ['length', 'width', 'thickness'].some((key) =>
+      part[`inferred_${key}`] === true ||
+      (part[`inferred_${key}`] === undefined && part.inferred === true && !part[`explicit_${key}_text`])
+    );
+    return hasInlineWarning
+      ? ''
+      : '<span class="data-badge part-status-icon" role="img" aria-label="No other warnings">&#10003;</span>';
+  }
+
   function populatePartForm(focused) {
     const form = byId('part-form');
     byId('part-editor-title').textContent = focused.name ? `Edit ${focused.name}` : 'Edit part';
-    const dims = [focused.length_text, focused.width_text, focused.thickness_text].filter(Boolean).join(' × ');
+    const dims = [focused.inferred_length_text, focused.inferred_width_text, focused.inferred_thickness_text].filter(Boolean).join(' × ');
     const summary = byId('part-model-summary');
     summary.textContent = dims
-      ? `Dimensions from model: ${dims} (edit geometry in SketchUp to change size)`
-      : 'Dimensions are managed in the SketchUp model.';
+      ? `Geometry estimate: ${dims}. Enter finished dimensions below to override estimates.`
+      : 'Enter finished dimensions below to override geometry estimates.';
     const entityId = focused.entity_id || (focused.entity_ids && focused.entity_ids[0]) || '';
     form.elements.namedItem('entity_id').value = valueOrEmpty(entityId);
+    const entityIds = Array.isArray(focused.entity_ids) ? focused.entity_ids : [entityId];
+    form.elements.namedItem('entity_ids').value = JSON.stringify(entityIds.filter(Boolean));
     ['name', 'grain', 'edge_treatment', 'notes'].forEach((key) => {
       form.elements.namedItem(key).value = valueOrEmpty(focused[key]);
+    });
+    ['length', 'width', 'thickness'].forEach((key) => {
+      const input = form.elements.namedItem(key);
+      input.value = valueOrEmpty(focused[`explicit_${key}_text`]);
+      const estimate = focused[`inferred_${key}_text`];
+      input.placeholder = estimate ? `Estimate: ${estimate}` : 'Use geometry estimate';
     });
     renderMaterialOptions(focused.material_id);
     renderDetectedMaterial(focused);
@@ -216,10 +256,8 @@
       : 'No leaf groups or components found. Nested objects are treated as assemblies; their deepest groups/components appear here automatically.';
     byId('parts-table').innerHTML = parts.map((part, index) => {
       const id = (part.entity_ids && part.entity_ids[0]) || '';
-      const dataBadge = part.inferred
-        ? '<span class="badge part-status-icon" role="img" aria-label="Check dimensions" title="Check dimensions">&#9888;</span>'
-        : '<span class="data-badge part-status-icon" role="img" aria-label="Ready" title="Ready">&#10003;</span>';
-      return `<tr><td class="part-identity"><span class="part-name">${escapeHtml(part.name)}</span><span class="part-hierarchy">${escapeHtml(part.hierarchy_text)}</span></td><td class="part-material">${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td class="part-data-status">${dataBadge}</td><td class="part-actions"><button class="button button-quiet" data-action="edit-part" data-index="${index}" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
+      const dataBadge = otherWarningsCell(part);
+      return `<tr><td class="part-identity"><span class="part-name">${escapeHtml(part.name)}</span><span class="part-hierarchy">${escapeHtml(part.hierarchy_text)}</span></td><td class="part-material">${materialCell(part)}</td><td>${escapeHtml(part.quantity)}</td><td>${dimensionCell(part, 'length')}</td><td>${dimensionCell(part, 'width')}</td><td>${dimensionCell(part, 'thickness')}</td><td class="part-data-status">${dataBadge}</td><td class="part-actions"><button class="button button-quiet" data-action="edit-part" data-index="${index}" data-id="${escapeHtml(id)}">Edit</button></td></tr>`;
     }).join('');
 
     const focused = focusedList[0];
@@ -283,7 +321,7 @@
     const buyList = hasFocusedSelection ? (state.focused_buy_list || []) : (state.buy_list || []);
     byId('cut-parts-table').innerHTML = parts.map((part) => {
       const notes = part.notes_summary !== undefined ? part.notes_summary : part.notes;
-      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${escapeHtml(part.material_name)}</td><td>${escapeHtml(part.quantity)}</td><td>${escapeHtml(part.length_text)}</td><td>${escapeHtml(part.width_text)}</td><td>${escapeHtml(part.thickness_text)}</td><td>${escapeHtml(notes)}</td></tr>`;
+      return `<tr><td>${escapeHtml(part.hierarchy_text)}</td><td>${escapeHtml(part.name)}</td><td>${materialCell(part)}</td><td>${escapeHtml(part.quantity)}</td><td>${dimensionCell(part, 'length')}</td><td>${dimensionCell(part, 'width')}</td><td>${dimensionCell(part, 'thickness')}</td><td>${escapeHtml(notes)}</td></tr>`;
     }).join('');
     byId('buy-table').innerHTML = buyList.map((row) => {
       const area = row.required_area ? `${Number(row.required_area).toFixed(1)} sq in` : '';
@@ -314,7 +352,10 @@
   }
 
   function renderWarnings() {
-    const warnings = (state && state.warnings) || [];
+    const hasFocusedSelection = !!state && (state.focused || []).length > 0 && Array.isArray(state.focused_parts);
+    const warnings = hasFocusedSelection && Array.isArray(state.focused_warnings)
+      ? state.focused_warnings
+      : ((state && state.warnings) || []);
     const markup = warnings.map((warning) => `<p>${escapeHtml(warning)}</p>`).join('');
     ['warnings', 'cut-warnings'].forEach((id) => {
       const container = byId(id);

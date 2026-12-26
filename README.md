@@ -29,7 +29,7 @@ This README is the initial requirements brief. Items marked **Proposed** are sen
 - The tool is a SketchUp Ruby extension, not a standalone application that reads `.skp` files outside SketchUp.
 - **Proposed:** Add a menu command and toolbar button that open a custom `UI::HtmlDialog` interface.
 - Add an extension command to SketchUp's context menu when the user right-clicks a selected component or group. The command should open the extension UI focused on that selected instance, allowing the user to review or edit its manufacturing data.
-- When the Shop Docs dialog is already open, changing the model selection updates the Parts view and the Cut List, including its purchase summary; the Parts tab can still toggle to the full register.
+- When the Shop Docs dialog is already open, changing the model selection updates the Parts view, Cut List, purchase summary, and part-specific warnings; global model warnings remain visible. The Parts and Cut List rows mark inferred dimensions and material warnings inline, with other part warnings in the Parts warning column. The Parts tab can still toggle to the full register.
 - The context-menu command must also work for groups/components that are not currently included in the cut list, so users can configure them without first finding them in the full-model list.
 - **Proposed:** Organize the interface into **Parts**, **Cut List**, and **Build Book** views.
 - The UI should support reviewing and editing manufacturing metadata, displaying validation warnings, and choosing output options.
@@ -158,6 +158,7 @@ The first implementation is a Windows-first SketchUp extension prototype targeti
 - An Extensions menu command, toolbar button, and right-click command for selected groups/components.
 - A custom dialog with Parts, Materials, Cut List, and Build Book views.
 - Automatic deepest-component detection and editable name, number, material, dimensions, grain, edge treatment, and notes.
+- The part editor accepts explicit finished cut dimensions to override geometry estimates; blank dimensions continue to use the model's bounding-box estimates, and overrides do not resize model geometry.
 - A local reusable materials catalog with JSON import/export.
 - Part aggregation, inferred-dimension warnings, sheet area estimates, and lumber length estimates.
 - A self-contained HTML report plus an editable LayOut document and PDF export.
