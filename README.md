@@ -6,6 +6,15 @@ Create a replacement for sketchup that let me design cabinets directly in the ap
 
 This README is the initial requirements brief. Items marked **Proposed** are sensible starting assumptions, not decisions confirmed by the user.
 
+1. Product Vision & Goals
+Build a fast, lightweight 3D modeling tool tailored for woodworking, cabinetry, and sheet-goods fabrication. It combines SketchUp-style direct manipulation with parametric component metadata, automated 2D cut-list optimization, and a headless command API so both humans and AI agents can edit the same project safely.
+
+2. Non-Goals (v1):
+
+Full mechanical CAD / NURBS surfacing / organic sculpting.
+Photorealistic ray-traced rendering or animation.
+Multi-user real-time cloud collaboration (local-first single-user files first).
+
 ## Product Goals
 
 - Create a custom UI for creating cabinets. 
@@ -16,7 +25,7 @@ This README is the initial requirements brief. Items marked **Proposed** are sen
 - Produce a build book with useful model views, assembly information, hardware, and notes.
 - Export a printable PDF and an HTML version from the same underlying project data.
 
-## Intended User Workflow
+## Intended User Workflow and target users
 
 1. Open a project in the Custom application.
 2. User has the option to draw 2D sketch of project
@@ -24,6 +33,9 @@ This README is the initial requirements brief. Items marked **Proposed** are sen
 4. Area for viewing the cut list. 
 5. User can view the 3D exploded view of the project for in depth understanding of joinery.
 6. User is able to export into a build book as either HTML or PDF versions. 
+
+Woodworkers / Cabinetmakers / Makers: Quickly mock up furniture or shop fixtures, assign sheet goods/lumber, verify fit, and export accurate cut sheets + nesting layouts.
+AI Coding/Design Agents: Programmatically generate, modify, validate, and optimize assemblies via structured tool calls (e.g., MCP) without driving a GUI canvas.
 
 ## UI
 - It should have an opening page that allows me to see all open projects. 
@@ -35,6 +47,16 @@ This README is the initial requirements brief. Items marked **Proposed** are sen
 - This next screen is Critical which is the list. the list should have every individual piece that needs to be cut or used in assembly such as bisuits or screws or pin nails assumed. It should have the dimensions (wxlxthickeness), material, Notes, Quantity. It should also allow for selection of Cut / Built to track the progress toward final assembly. The individual parts should be grouped with their larger assembly. For example, for a single cabinet all the parts should be listed for that together and the next cabinet should be separate. At the top should be "types" that can be selected for easy navigation such as Cabinet boxes would be together, drawers together, doors, etc as those parts will get cut at similar times. 
 - The next area is also critical which is optimizing how each of cuts will be done with material. There needs to be an option for for what the first cut should be for plywood, what the buffer should be between cuts with default set to 1/8", a visual representation of the parts on the final material that can be referenced during cutting. 
 - An area to allow for a material purchas using the material shown in the material cut list screen. This should be a checklist with parts organized together such as plywood together, hardwood, fasteners, edge banding, handles/ hingers, etc. 
+
+# AI Agent & Automation Interface
+FR-12 (Headless Command API / MCP): Every mutating UI action must map 1:1 to a typed, serializable command (e.g., create_component_def, place_instance, set_material, run_nesting).
+FR-13 (Stable Semantic IDs): Definitions, instances, assemblies, and materials expose persistent UUIDs/slugs—never fragile mesh/triangle indices.
+FR-14 (Spatial Queries & Validation): Expose read-only tools for list_parts, get_bounding_boxes, check_collisions, verify_sheet_fit, and get_cut_list.
+FR-15 (Atomic Transactions): Support grouping multi-step edits into a single undoable transaction that rolls back cleanly if a constraint (e.g., non-manifold geometry, negative thickness, part larger than stock sheet) fails.
+FR-16 (Headless Visual Verification): Render on-demand orthographic/isometric/section PNGs of the current state so an agent can visually inspect proportions and grain orientation.
+E. Persistence & Desktop Integration
+FR-17 (Local-First Project Format): Save projects as a self-contained single file (SQLite or versioned JSON bundle) containing geometry, metadata, material library, and undo history snapshot.
+FR-18 (Undo / Redo): Full deterministic undo/redo stack powered by the command log.
 
 ## Materials Catalog
 
@@ -111,3 +133,24 @@ The build book should be organized for use in a workshop and may include:
 ## Running Unit Tests
 
 Generate your own unit tests and run after every update. 
+
+# Non-Functional Requirements
+Performance: Maintain 60 FPS viewport interaction for assemblies up to 2,000 component instances; complete 2D guillotine nesting for 200 parts in under 500 ms via WASM/Rust worker.
+Cross-Platform Footprint: Native desktop builds (Linux, macOS, Windows) via Tauri v2, keeping binary size and idle memory well below Electron equivalents.
+Accuracy: Dimensional tolerances accurate to 0.01 mm internally; no floating-point drift across repeated edits or unit conversions.
+Offline Capability: 100% of modeling, persistence, cut-list generation, and exporting must work without an internet connection.
+Extensibility: Schema versioning with automatic migration hooks for future releases.
+# Technical Architecture & Constraints
+Frontend / Viewport: TypeScript + React + Three.js (WebGPU with WebGL2 fallback).
+Kernel & Cut-List Engine: Headless Rust crate compiled to WASM (for in-browser/Tauri UI) and native binary (for CLI/MCP server), ensuring identical math for humans and agents.
+Data Layer: Command-driven ECS/scene graph backed by SQLite (or versioned JSON) with a local IPC/HTTP/stdio MCP bridge.
+
+# Phased Acceptance Criteria
+Phase	Scope	Exit Criteria
+Phase 1: MVP	Boxes, extrude, component/instance tree, materials, Imperial/Metric, basic guillotine 2D nesting, CSV/SVG export.	User can design a simple cabinet, see live sheet count & waste %, and export a valid SVG cut map + CSV.
+Phase 2: Shop-Ready	Inference snapping, section planes, edge banding, grain lock, 1D linear optimizer, DXF/PDF exports, local Tauri v2 desktop app.	Generated cut list matches real-world shop dimensions including kerf, trim, and edge banding allowances.
+Phase 3: Agent-Native	Headless CLI + MCP server, collision/fit validators, atomic transactions, headless snapshot renderer.	An AI agent can build a 10+ part bookshelf from a text prompt, verify zero collisions, and return a nested cut sheet.
+
+# Open Questions to Resolve Before Coding
+Leave the Joinery build up until the very end for us to work out. It's not needed in the early versions of the app development. 
+File sync strategy: a folder/JSON format that plays nicely with Git version control
