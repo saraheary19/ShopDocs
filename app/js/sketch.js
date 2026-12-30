@@ -19,6 +19,10 @@ const pageTitleInput = document.getElementById("pageTitleInput");
 const pageTabs = document.getElementById("pageTabs");
 
 const noSelectionMsg = document.getElementById("noSelectionMsg");
+const multiSelectionMsg = document.getElementById("multiSelectionMsg");
+const multiSelectionCount = document.getElementById("multiSelectionCount");
+const btnDeleteSelected = document.getElementById("btnDeleteSelected");
+const btnClearSelection = document.getElementById("btnClearSelection");
 const inspectorFields = document.getElementById("inspectorFields");
 const propType = document.getElementById("propType");
 const dimensionGroup = document.getElementById("dimensionGroup");
@@ -38,16 +42,51 @@ let projectMeta = null;
 let pages = [];
 let currentPageIdx = 0;
 let activeTool = "select";
-let selectedId = null;
+let selectedIds = new Set();
 
 let undoStack = [];
 let redoStack = [];
 
 // Pointer interaction state
 let isDrawing = false;
+let isMarquee = false;
+let marqueeRect = null;
 let dragStart = null;
 let dragLast = null;
 let draftElement = null;
+
+function getSingleSelected() {
+  if (selectedIds.size !== 1) return null;
+  const onlyId = selectedIds.values().next().value;
+  return currentPage()?.elements.find((item) => item.id === onlyId) || null;
+}
+
+function getElementBounds(el) {
+  if (el.type === "line") {
+    return {
+      minX: Math.min(el.x1, el.x2), minY: Math.min(el.y1, el.y2),
+      maxX: Math.max(el.x1, el.x2), maxY: Math.max(el.y1, el.y2),
+    };
+  }
+  if (el.type === "rect") {
+    return { minX: el.x, minY: el.y, maxX: el.x + el.w, maxY: el.y + el.h };
+  }
+  if (el.type === "circle") {
+    return { minX: el.cx - el.r, minY: el.cy - el.r, maxX: el.cx + el.r, maxY: el.cy + el.r };
+  }
+  if (el.type === "pen" && el.points.length) {
+    const xs = el.points.map((p) => p.x);
+    const ys = el.points.map((p) => p.y);
+    return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  }
+  const w = el.type === "note" ? 170 : Math.max(80, (el.text || "").length * 7.5);
+  const h = el.type === "note" ? 44 : 20;
+  return { minX: el.x, minY: el.y - 16, maxX: el.x + w, maxY: el.y - 16 + h };
+}
+
+function rectsIntersect(a, b) {
+  return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+}
 
 function uid() {
   return (crypto.randomUUID ? crypto.randomUUID() : `el-${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -239,9 +278,19 @@ function renderCanvas() {
   const page = currentPage();
   if (!page) return;
   for (const el of page.elements) {
-    drawElement(el, el.id === selectedId);
+    drawElement(el, selectedIds.has(el.id));
   }
   if (draftElement) drawElement(draftElement, true);
+  if (isMarquee && marqueeRect) {
+    ctx.save();
+    ctx.strokeStyle = "#b45309";
+    ctx.fillStyle = "rgba(180, 83, 9, 0.10)";
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
+    ctx.strokeRect(marqueeRect.x, marqueeRect.y, marqueeRect.w, marqueeRect.h);
+    ctx.restore();
+  }
 }
 
 function renderPageTabs() {
@@ -255,7 +304,16 @@ function renderPageTabs() {
 }
 
 function syncInspector() {
-  const el = currentPage()?.elements.find((item) => item.id === selectedId);
+  if (selectedIds.size > 1) {
+    noSelectionMsg.style.display = "none";
+    multiSelectionMsg.style.display = "block";
+    multiSelectionCount.textContent = `${selectedIds.size} elements selected`;
+    inspectorFields.style.display = "none";
+    return;
+  }
+
+  multiSelectionMsg.style.display = "none";
+  const el = getSingleSelected();
   if (!el) {
     noSelectionMsg.style.display = "block";
     inspectorFields.style.display = "none";
@@ -309,12 +367,28 @@ canvas.addEventListener("mousedown", (e) => {
   const pt = getCanvasPoint(e);
   if (activeTool === "select") {
     const hit = hitTest(pt);
-    selectedId = hit ? hit.id : null;
     if (hit) {
+      if (e.shiftKey) {
+        if (selectedIds.has(hit.id)) selectedIds.delete(hit.id);
+        else selectedIds.add(hit.id);
+        renderAll();
+        return;
+      }
+      if (!selectedIds.has(hit.id)) {
+        selectedIds = new Set([hit.id]);
+      }
       pushUndoSnapshot();
       isDrawing = true;
       dragLast = pt;
+      renderAll();
+      return;
     }
+
+    if (!e.shiftKey) selectedIds.clear();
+    isDrawing = true;
+    isMarquee = true;
+    dragStart = pt;
+    marqueeRect = { x: pt.x, y: pt.y, w: 0, h: 0 };
     renderAll();
     return;
   }
@@ -324,7 +398,7 @@ canvas.addEventListener("mousedown", (e) => {
     if (hit) {
       pushUndoSnapshot();
       currentPage().elements = currentPage().elements.filter((el) => el.id !== hit.id);
-      if (selectedId === hit.id) selectedId = null;
+      selectedIds.delete(hit.id);
       renderAll();
     }
     return;
@@ -337,7 +411,7 @@ canvas.addEventListener("mousedown", (e) => {
     pushUndoSnapshot();
     const el = { id: uid(), type: activeTool, x: pt.x, y: pt.y, text: content.trim() };
     currentPage().elements.push(el);
-    selectedId = el.id;
+    selectedIds = new Set([el.id]);
     renderAll();
     return;
   }
@@ -360,13 +434,25 @@ canvas.addEventListener("mousemove", (e) => {
   if (!isDrawing) return;
   const pt = getCanvasPoint(e);
 
-  if (activeTool === "select" && selectedId && dragLast) {
-    const el = currentPage().elements.find((item) => item.id === selectedId);
-    if (el) {
-      moveElement(el, pt.x - dragLast.x, pt.y - dragLast.y);
-      dragLast = pt;
-      renderCanvas();
-    }
+  if (activeTool === "select" && isMarquee && dragStart) {
+    marqueeRect = {
+      x: Math.min(dragStart.x, pt.x),
+      y: Math.min(dragStart.y, pt.y),
+      w: Math.abs(pt.x - dragStart.x),
+      h: Math.abs(pt.y - dragStart.y),
+    };
+    renderCanvas();
+    return;
+  }
+
+  if (activeTool === "select" && selectedIds.size > 0 && dragLast) {
+    const dx = pt.x - dragLast.x;
+    const dy = pt.y - dragLast.y;
+    currentPage().elements.forEach((el) => {
+      if (selectedIds.has(el.id)) moveElement(el, dx, dy);
+    });
+    dragLast = pt;
+    renderCanvas();
     return;
   }
 
@@ -392,6 +478,24 @@ window.addEventListener("mouseup", () => {
   isDrawing = false;
   dragLast = null;
 
+  if (isMarquee) {
+    isMarquee = false;
+    if (marqueeRect && (marqueeRect.w > 4 || marqueeRect.h > 4)) {
+      const box = {
+        minX: marqueeRect.x,
+        minY: marqueeRect.y,
+        maxX: marqueeRect.x + marqueeRect.w,
+        maxY: marqueeRect.y + marqueeRect.h,
+      };
+      currentPage().elements.forEach((el) => {
+        if (rectsIntersect(box, getElementBounds(el))) selectedIds.add(el.id);
+      });
+    }
+    marqueeRect = null;
+    renderAll();
+    return;
+  }
+
   if (draftElement) {
     const valid =
       (draftElement.type === "line" && Math.hypot(draftElement.x2 - draftElement.x1, draftElement.y2 - draftElement.y1) > 4) ||
@@ -401,7 +505,7 @@ window.addEventListener("mouseup", () => {
 
     if (valid) {
       currentPage().elements.push(draftElement);
-      selectedId = draftElement.id;
+      selectedIds = new Set([draftElement.id]);
     } else {
       undoStack.pop();
     }
@@ -412,7 +516,7 @@ window.addEventListener("mouseup", () => {
 
 // Inspector updates
 btnApplyDim.addEventListener("click", () => {
-  const el = currentPage().elements.find((item) => item.id === selectedId);
+  const el = getSingleSelected();
   if (!el) return;
   const parsed = parseDimensionToPx(propDimension.value, projectMeta?.units || "ft");
   if (!parsed) {
@@ -433,7 +537,7 @@ btnApplyDim.addEventListener("click", () => {
 });
 
 btnApplyRectDim.addEventListener("click", () => {
-  const el = currentPage().elements.find((item) => item.id === selectedId);
+  const el = getSingleSelected();
   if (!el || el.type !== "rect") return;
   const parsedW = parseDimensionToPx(propRectWidth.value, projectMeta?.units || "ft");
   const parsedH = parseDimensionToPx(propRectHeight.value, projectMeta?.units || "ft");
@@ -450,11 +554,31 @@ btnApplyRectDim.addEventListener("click", () => {
 });
 
 btnApplyText.addEventListener("click", () => {
-  const el = currentPage().elements.find((item) => item.id === selectedId);
+  const el = getSingleSelected();
   if (!el) return;
   pushUndoSnapshot();
   el.text = propText.value;
   renderAll();
+});
+
+function deleteSelectedElements() {
+  if (selectedIds.size === 0) return;
+  pushUndoSnapshot();
+  currentPage().elements = currentPage().elements.filter((el) => !selectedIds.has(el.id));
+  selectedIds.clear();
+  renderAll();
+}
+
+btnDeleteSelected.addEventListener("click", deleteSelectedElements);
+btnClearSelection.addEventListener("click", () => {
+  selectedIds.clear();
+  renderAll();
+});
+
+window.addEventListener("keydown", (e) => {
+  if ((e.key === "Delete" || e.key === "Backspace") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+    deleteSelectedElements();
+  }
 });
 
 // Pages & Clear actions
@@ -462,7 +586,7 @@ pageTabs.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-page-idx]");
   if (!btn) return;
   currentPageIdx = Number(btn.dataset.pageIdx);
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 
@@ -471,7 +595,7 @@ btnAddPage.addEventListener("click", () => {
   const nextNum = pages.length + 1;
   pages.push({ schemaVersion: 1, id: uid(), pageNumber: nextNum, title: `Page ${nextNum}`, elements: [] });
   currentPageIdx = pages.length - 1;
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 
@@ -486,7 +610,7 @@ btnRenamePage.addEventListener("click", () => {
 btnClearPage.addEventListener("click", () => {
   pushUndoSnapshot();
   currentPage().elements = [];
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 
@@ -494,7 +618,7 @@ btnClearSketch.addEventListener("click", () => {
   pushUndoSnapshot();
   pages = [{ schemaVersion: 1, id: uid(), pageNumber: 1, title: "Page 1", elements: [] }];
   currentPageIdx = 0;
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 
@@ -504,7 +628,7 @@ btnUndo.addEventListener("click", () => {
   const prev = undoStack.pop();
   pages = prev.pages;
   currentPageIdx = Math.min(prev.currentPageIdx, pages.length - 1);
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 
@@ -514,7 +638,7 @@ btnRedo.addEventListener("click", () => {
   const next = redoStack.pop();
   pages = next.pages;
   currentPageIdx = Math.min(next.currentPageIdx, pages.length - 1);
-  selectedId = null;
+  selectedIds.clear();
   renderAll();
 });
 

@@ -41,7 +41,7 @@ Both humans (via the custom UI) and AI agents (via a headless Command API / MCP)
 2. **2D Sketch Workspace (Draw.io-style)**
    - Multi-page 2D drawing area saved back to the project.
    - Tools: lines, rectangles, circles, freehand pen (for shapes lines/rectangles/circles cannot easily capture), text, and design notes.
-   - Supports setting explicit dimensions on geometry (e.g., `20 ft` line, `36 in × 24 in` rectangle width/height, or `20 ft` circle diameter), moving, erasing, clearing a single page, and clearing the sketch.
+   - Supports setting explicit dimensions on geometry (e.g., `20 ft` line, `36 in × 24 in` rectangle width/height, or `20 ft` circle diameter), single or multi-select (`Shift+Click` or drag-box) to move or delete multiple elements, erasing, clearing a single page, and clearing the sketch.
 
 3. **3D Model View**
    - Generates and displays the 3D model from the 2D sketches with accurate colors and styling.

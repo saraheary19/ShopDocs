@@ -69,7 +69,15 @@
         <aside class="panel">
           <h2>Selection &amp; Properties</h2>
           <div id="noSelectionMsg" class="wire-box" style="margin-bottom:12px;">
-            Click an element with <strong>Select / Move</strong> to inspect or set its dimension, text, or note.
+            Click an element with <strong>Select / Move</strong> to inspect it. Use <strong>Shift+Click</strong> or drag a box on empty space to select multiple.
+          </div>
+
+          <div id="multiSelectionMsg" class="wire-box" style="display:none; margin-bottom:12px;">
+            <div style="margin-bottom:8px;"><strong id="multiSelectionCount">0 elements selected</strong></div>
+            <div style="display:flex; gap:6px;">
+              <button id="btnDeleteSelected" class="btn" type="button">Delete Selected</button>
+              <button id="btnClearSelection" class="btn" type="button">Clear</button>
+            </div>
           </div>
 
           <div id="inspectorFields" style="display:none;">
