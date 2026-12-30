@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Material Buy List - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Purchasing Checklist</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a class="active" href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>8. Material Buy List (Purchase Checklist)</h1>
+          <p>README Ref: Grouped by catalog material &amp; selected stock size (narrowest board / thinnest sheet); checklist by category.</p>
+        </div>
+        <div>
+          <button class="btn">Print Checklist</button>
+          <a class="btn primary" href="10-build-book.html">Include in Build Book &rarr;</a>
+        </div>
+      </div>
+
+      <div class="notice">
+        <strong>Estimation Note:</strong> Suggested purchase quantities use heuristic part-to-stock fitting (1/8" buffer). Required area is shown for reference only and does not override fit counts. Missing stock sizes are flagged below.
+      </div>
+
+      <div class="panel">
+        <h2>Plywood / Sheet Goods</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Bought</th>
+              <th>Catalog Material</th>
+              <th>Selected Stock Size</th>
+              <th>Required Area (Ref)</th>
+              <th>Suggested Purchase Qty (Heuristic)</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" /></td>
+              <td>Birch Plywood</td>
+              <td>4 × 8 ft × 3/4"</td>
+              <td>48.5 sq ft</td>
+              <td><strong>2 sheets</strong></td>
+              <td><span class="badge">Heuristic Fit</span></td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" /></td>
+              <td>Birch Plywood</td>
+              <td>4 × 8 ft × 1/4"</td>
+              <td>21.0 sq ft</td>
+              <td><strong>1 sheet</strong></td>
+              <td><span class="badge">Heuristic Fit</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h2>Hardwood / Lumber</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Bought</th>
+              <th>Catalog Material</th>
+              <th>Selected Stock Size (Narrowest Fit)</th>
+              <th>Required Length (Ref)</th>
+              <th>Suggested Purchase Qty</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" /></td>
+              <td>Hard Maple</td>
+              <td>6 ft × 4" × 1"</td>
+              <td>16.5 linear ft</td>
+              <td><strong>3 boards</strong></td>
+              <td><span class="badge">Heuristic Fit</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Fasteners</h2>
+          <table>
+            <thead><tr><th>Bought</th><th>Item</th><th>Qty Needed</th></tr></thead>
+            <tbody>
+              <tr><td><input type="checkbox" /></td><td>#8 × 1-1/4" Cabinet Screws</td><td>1 box (100 ct)</td></tr>
+              <tr><td><input type="checkbox" /></td><td>1-1/4" Pocket-Hole Screws</td><td>1 box (100 ct)</td></tr>
+              <tr><td><input type="checkbox" /></td><td>18ga × 1-1/4" Brad Nails</td><td>1 pack</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="panel">
+          <h2>Edge Banding, Handles &amp; Hinges</h2>
+          <table>
+            <thead><tr><th>Bought</th><th>Item</th><th>Qty Needed</th></tr></thead>
+            <tbody>
+              <tr><td><input type="checkbox" /></td><td>3/4" Birch Edge Banding</td><td>1 roll (50 ft)</td></tr>
+              <tr><td><input type="checkbox" /></td><td>Concealed Cup Hinges</td><td>6 pairs</td></tr>
+              <tr><td><input type="checkbox" /></td><td>Cabinet Pulls / Handles</td><td>9 units</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 08 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

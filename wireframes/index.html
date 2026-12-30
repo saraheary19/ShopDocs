@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Project Hub - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Storage: Git-friendly JSON Folder | v1 Base</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a class="active" href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>1. Opening Page / Project Hub</h1>
+          <p>README Ref: Opening page to see all open/local projects (Jobs) and open Git-friendly project folders.</p>
+        </div>
+        <div>
+          <button class="btn primary">+ New Project (Job)</button>
+          <button class="btn">Open Project Folder...</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <span>Search Jobs:</span>
+        <input class="input-wire" type="text" placeholder="Filter by project name..." />
+        <span class="badge">Workspace: C:\Projects\ShopJobs</span>
+        <span class="badge ok">Offline Mode: Ready</span>
+      </div>
+
+      <div class="panel">
+        <h2>Open &amp; Recent Projects</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Project / Job Name</th>
+              <th>Folder Path (Git-Friendly JSON)</th>
+              <th>Pages / Cabinets</th>
+              <th>Cut Progress</th>
+              <th>Last Modified</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Kitchen_Base_Run_01</strong></td>
+              <td><code>./jobs/kitchen-base-run-01/</code></td>
+              <td>3 Sketch Pages / 4 Cabinets</td>
+              <td><span class="mono">6 / 28</span> parts cut</td>
+              <td class="mono">2026-12-30 10:45</td>
+              <td>
+                <a class="btn primary" href="02-sketch-2d.html">Open</a>
+                <a class="btn" href="06-cut-list.html">Cut List</a>
+                <a class="btn" href="10-build-book.html">Build Book</a>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Shop_Miter_Station</strong></td>
+              <td><code>./jobs/shop-miter-station/</code></td>
+              <td>2 Sketch Pages / 2 Assemblies</td>
+              <td><span class="mono">0 / 16</span> parts cut</td>
+              <td class="mono">2026-12-28 16:20</td>
+              <td>
+                <a class="btn primary" href="02-sketch-2d.html">Open</a>
+                <a class="btn" href="06-cut-list.html">Cut List</a>
+                <a class="btn" href="10-build-book.html">Build Book</a>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>Pantry_Tall_Cabinet</strong></td>
+              <td><code>./jobs/pantry-tall-cabinet/</code></td>
+              <td>1 Sketch Page / 1 Cabinet</td>
+              <td><span class="badge ok">12 / 12 built</span></td>
+              <td class="mono">2026-12-20 09:10</td>
+              <td>
+                <a class="btn primary" href="02-sketch-2d.html">Open</a>
+                <a class="btn" href="06-cut-list.html">Cut List</a>
+                <a class="btn" href="10-build-book.html">Build Book</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Project Folder Structure (FR-17)</h2>
+          <div class="wire-box">
+            <code>kitchen-base-run-01/</code><br />
+            &nbsp;&nbsp;<code>project.json</code> (schema v1, metadata, units)<br />
+            &nbsp;&nbsp;<code>sketches/page-1.json</code> ...<br />
+            &nbsp;&nbsp;<code>model/scene.json</code> (semantic IDs)<br />
+            &nbsp;&nbsp;<code>materials-lock.json</code> (project-local refs)<br />
+            &nbsp;&nbsp;<code>history/commands.jsonl</code> (undo/redo log)
+          </div>
+        </div>
+        <div class="panel">
+          <h2>Shared Catalog &amp; System Status</h2>
+          <p>Preloaded materials &amp; hardware catalog is independent of individual jobs.</p>
+          <a class="btn" href="09-materials-catalog.html">Manage Materials &amp; Hardware Catalog</a>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 01 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

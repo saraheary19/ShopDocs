@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Build Book Export - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Shop Packet Generator</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a class="active" href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>10. Build Book Export (PDF &amp; Offline HTML)</h1>
+          <p>README Ref: Printable PDF &amp; offline HTML from identical validated data; prompt before overwriting; never silently modify model.</p>
+        </div>
+        <div>
+          <button class="btn primary">Export Printable PDF...</button>
+          <button class="btn primary">Export Offline HTML...</button>
+        </div>
+      </div>
+
+      <div class="split-main">
+        <div class="panel">
+          <h2>Build Book Packet Preview</h2>
+          <div class="wire-box" style="background:#fff; padding:16px;">
+            <h3 style="margin-top:0;">Kitchen_Base_Run_01 — Shop Build Book</h3>
+            <p><strong>Project Notes:</strong> Base run along 20 ft wall. Leave 2" filler on right side.</p>
+            <hr />
+            <div class="grid-2">
+              <div class="wire-box">[Pinned 3D Iso View + Part Callouts]</div>
+              <div class="wire-box">[Pinned Floor Plan Top &amp; Front]</div>
+            </div>
+            <div style="margin-top:12px;" class="wire-box">
+              <strong>User-Supplied Assembly Sequence:</strong>
+              <ol style="margin:6px 0 0 18px; padding:0;">
+                <li>Cut all 3/4" Birch Plywood carcass parts per Heuristic Layout.</li>
+                <li>Assemble cabinet boxes with #8 × 1-1/4" screws and tack 1/4" backs.</li>
+                <li>Build and attach Hard Maple face frames.</li>
+              </ol>
+            </div>
+            <div style="margin-top:12px;" class="wire-box">
+              <strong>Included Sections:</strong> Fabrication Cut List (28 parts) + Hardware List + Material Buy List
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <h2>Export Settings</h2>
+          <div class="field">
+            <label>Project Title</label>
+            <input class="input-wire" type="text" value="Kitchen_Base_Run_01" />
+          </div>
+          <div class="field">
+            <label>Include Sections</label>
+            <label><input type="checkbox" checked /> Saved Model Views &amp; Callouts</label>
+            <label><input type="checkbox" checked /> Floor Plan Layout</label>
+            <label><input type="checkbox" checked /> User Assembly Sequence</label>
+            <label><input type="checkbox" checked /> Fabrication Cut List</label>
+            <label><input type="checkbox" checked /> Material Buy List</label>
+          </div>
+          <div class="notice">
+            <strong>File Safety:</strong><br />
+            - Offline HTML embeds all images locally.<br />
+            - Existing files trigger a destination/overwrite confirmation prompt.<br />
+            - Model is never silently modified or saved during export.
+          </div>
+        </aside>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 10 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

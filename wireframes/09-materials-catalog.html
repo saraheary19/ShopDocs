@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Materials Catalog - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Shared Cross-Project Catalog</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a class="active" href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>9. Materials &amp; Hardware Catalog</h1>
+          <p>README Ref: Preloaded sheet goods, hardwoods, and editable cabinet fasteners; shared unit selector; project-safe definitions.</p>
+        </div>
+        <div>
+          <button class="btn primary">+ Add Material / Hardware</button>
+          <button class="btn">Duplicate Selected</button>
+          <button class="btn">Remove</button>
+        </div>
+      </div>
+
+      <div class="split-main">
+        <div class="panel">
+          <h2>Preloaded Catalog Entries</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Configured Stock Sizes</th>
+                <th>Purchase Unit</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr style="background:#eef0f3;">
+                <td><strong>Birch Plywood</strong></td>
+                <td>Sheet Good</td>
+                <td>4×8 ft @ 3/4", 1/2", 1/4"</td>
+                <td>Sheet</td>
+              </tr>
+              <tr>
+                <td><strong>Hard Maple</strong></td>
+                <td>Lumber</td>
+                <td>6 ft @ 4/6/8/10/12" × 1"</td>
+                <td>Board</td>
+              </tr>
+              <tr>
+                <td><strong>Poplar</strong></td>
+                <td>Lumber</td>
+                <td>6 ft @ 4/6/8/10/12" × 1"</td>
+                <td>Board</td>
+              </tr>
+              <tr>
+                <td><strong>White Oak</strong></td>
+                <td>Lumber</td>
+                <td>6 ft @ 4/6/8/10/12" × 1"</td>
+                <td>Board</td>
+              </tr>
+              <tr>
+                <td><strong>#8 × 1-1/4" Cabinet Screws</strong></td>
+                <td>Hardware</td>
+                <td>Standard Box (100 ct)</td>
+                <td>Box</td>
+              </tr>
+              <tr>
+                <td><strong>1-1/4" Pocket-Hole Screws</strong></td>
+                <td>Hardware</td>
+                <td>Standard Box (100 ct)</td>
+                <td>Box</td>
+              </tr>
+              <tr>
+                <td><strong>18ga × 1-1/4" Brad Nails</strong></td>
+                <td>Hardware</td>
+                <td>Pack (1000 ct)</td>
+                <td>Pack</td>
+              </tr>
+              <tr>
+                <td><strong>#20 Wood Biscuits / 8mm Dowels</strong></td>
+                <td>Hardware</td>
+                <td>Bag (100 ct)</td>
+                <td>Bag</td>
+              </tr>
+              <tr>
+                <td><strong>3/4" Edge Banding</strong></td>
+                <td>Hardware</td>
+                <td>50 ft Roll</td>
+                <td>Roll</td>
+              </tr>
+              <tr>
+                <td><strong>Concealed Hinges / Drawer Slides</strong></td>
+                <td>Hardware</td>
+                <td>Pair / Set</td>
+                <td>Pair</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <aside class="panel">
+          <h2>Edit Material Definition</h2>
+          <div class="field">
+            <label>Material Name</label>
+            <input class="input-wire" type="text" value="Birch Plywood" />
+          </div>
+          <div class="field">
+            <label>Material Type</label>
+            <select class="input-wire">
+              <option selected>Sheet Good</option>
+              <option>Lumber</option>
+              <option>Solid Stock</option>
+              <option>Hardware</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Shared Stock-Dimension Unit</label>
+            <select class="input-wire">
+              <option selected>in</option>
+              <option>ft</option>
+              <option>mm</option>
+              <option>cm</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Stock Sizes (L × W × T)</label>
+            <div class="wire-box">
+              96 × 48 × 0.75 in<br />
+              96 × 48 × 0.50 in<br />
+              96 × 48 × 0.25 in
+            </div>
+          </div>
+          <button class="btn">+ Add Stock Size</button>
+          <button class="btn primary">Save to Catalog</button>
+        </aside>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 09 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

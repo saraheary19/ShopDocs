@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Heuristic Layout - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Heuristic Sheet &amp; Board Layout</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a class="active" href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>7. Heuristic Material Layout</h1>
+          <p>README Ref: Visual cut map on stock sheets/boards, first-cut direction for plywood, selectable cut buffer (default 1/8").</p>
+        </div>
+        <div>
+          <button class="btn">Export SVG Cut Map</button>
+          <a class="btn primary" href="08-buy-list.html">Material Buy List &rarr;</a>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <strong>Material Group:</strong>
+        <select class="input-wire">
+          <option>Birch Plywood (4×8 ft, 3/4" thick)</option>
+          <option>Birch Plywood (4×8 ft, 1/4" thick)</option>
+          <option>Hard Maple (6 ft × 6" × 1")</option>
+        </select>
+
+        <strong>First Cut (Plywood):</strong>
+        <select class="input-wire">
+          <option>Rip First (Along 8 ft length)</option>
+          <option>Crosscut First (Across 4 ft width)</option>
+        </select>
+
+        <strong>Cut Buffer:</strong>
+        <select class="input-wire">
+          <option>None (0")</option>
+          <option selected>1/8" (Default)</option>
+          <option>3/16"</option>
+          <option>1/4"</option>
+          <option>Custom...</option>
+        </select>
+
+        <span class="badge">Mode: Heuristic Layout (Not Optimized)</span>
+      </div>
+
+      <div class="notice">
+        <strong>Heuristic Fit Notice:</strong> Layout is generated using heuristic stock-dimension fitting with a <strong>1/8"</strong> cut buffer. Full 2D guillotine / 1D linear optimization is planned for <strong>v2</strong>.
+      </div>
+
+      <div class="panel">
+        <h2>Sheet 1 of 2 — Birch Plywood (48" × 96" × 3/4") | Est. Waste: 18%</h2>
+        <div class="canvas-box" style="min-height:240px; padding:14px;">
+          <div style="border:2px solid #2f3b52; background:#fff; padding:8px; height:190px; display:grid; grid-template-columns:30.5fr 30.5fr 34.5fr; gap:6px;">
+            <div class="wire-box" style="display:flex; align-items:center; justify-content:center; text-align:center;">
+              Side_Panel_L<br />23.25" × 30.50"<br /><small>(1/8" buffer)</small>
+            </div>
+            <div class="wire-box" style="display:flex; align-items:center; justify-content:center; text-align:center;">
+              Side_Panel_R<br />23.25" × 30.50"<br /><small>(1/8" buffer)</small>
+            </div>
+            <div class="wire-box" style="display:flex; align-items:center; justify-content:center; text-align:center;">
+              Bottom_Deck<br />23.25" × 34.50"<br /><small>(1/8" buffer)</small>
+            </div>
+          </div>
+          <div style="margin-top:8px; font-size:11px; color:#5b6475;">
+            First Cut Line: Rip at 23.375" (23.25" + 1/8" kerf/buffer)
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 07 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

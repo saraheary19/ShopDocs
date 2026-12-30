@@ -1,0 +1,36 @@
+// Client API wrapper for local Python server (with graceful offline notice)
+
+export async function listProjects() {
+  const res = await fetch("/api/projects");
+  if (!res.ok) throw new Error("Failed to load projects");
+  return res.json();
+}
+
+export async function createProject(name, units = "in") {
+  const res = await fetch("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, units }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to create project");
+  return data;
+}
+
+export async function getProject(slug) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}`);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to load project");
+  return data;
+}
+
+export async function saveSketches(slug, pages, commandNote = "save_sketches") {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/sketches`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pages, commandNote }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to save sketches");
+  return data;
+}

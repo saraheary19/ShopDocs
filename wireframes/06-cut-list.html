@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Cut List - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Fabrication Part List</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a class="active" href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>6. Cut List (Fabrication Part List)</h1>
+          <p>README Ref: Deepest nested parts grouped by parent assembly, type filters, dimensions, notes, fasteners, and Cut/Built tracking.</p>
+        </div>
+        <div>
+          <button class="btn">Export CSV</button>
+          <a class="btn primary" href="07-cut-layout.html">View Heuristic Layout &rarr;</a>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <strong>Part Types:</strong>
+        <button class="btn active">All (28)</button>
+        <button class="btn">Cabinet Boxes (12)</button>
+        <button class="btn">Drawers (8)</button>
+        <button class="btn">Doors (4)</button>
+        <button class="btn">Face Frames (4)</button>
+        <span style="margin-left:auto;">Group/Sort:</span>
+        <select class="input-wire">
+          <option>Parent Assembly (Depth-First)</option>
+          <option>Material &amp; Dimensions</option>
+        </select>
+      </div>
+
+      <div class="notice">
+        <strong>Pre-Export Validation Summary:</strong> 26 parts validated. 2 items flagged: <code>Drawer_Box_Front_01</code> missing grain direction note; <code>Filler_Right</code> uses inferred stock thickness.
+      </div>
+
+      <div class="panel">
+        <h2>Assembly: Base_Cabinet_01 (36" Base)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Part Name / ID</th>
+              <th>Type</th>
+              <th>Dimensions (W × L × T)</th>
+              <th>Material</th>
+              <th>Qty</th>
+              <th>Manufacturing Notes</th>
+              <th>Cut</th>
+              <th>Built</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Side_Panel (<code>p-001</code>)</td>
+              <td>Cabinet Box</td>
+              <td>23.25" × 30.50" × 0.75"</td>
+              <td>Birch Plywood</td>
+              <td>2</td>
+              <td>Grain: Vertical | Edge: Front 3/4"</td>
+              <td><input type="checkbox" checked /></td>
+              <td><input type="checkbox" /></td>
+            </tr>
+            <tr>
+              <td>Bottom_Deck (<code>p-002</code>)</td>
+              <td>Cabinet Box</td>
+              <td>23.25" × 34.50" × 0.75"</td>
+              <td>Birch Plywood</td>
+              <td>1</td>
+              <td>Grain: Horizontal | Edge: Front 3/4"</td>
+              <td><input type="checkbox" checked /></td>
+              <td><input type="checkbox" /></td>
+            </tr>
+            <tr>
+              <td>Back_Panel (<code>p-003</code>)</td>
+              <td>Cabinet Box</td>
+              <td>30.50" × 34.50" × 0.25"</td>
+              <td>Birch Plywood</td>
+              <td>1</td>
+              <td>1/4" back panel</td>
+              <td><input type="checkbox" /></td>
+              <td><input type="checkbox" /></td>
+            </tr>
+            <tr>
+              <td>Face_Frame_Stile (<code>p-004</code>)</td>
+              <td>Face Frame</td>
+              <td>1.50" × 30.50" × 0.75"</td>
+              <td>Hard Maple</td>
+              <td>2</td>
+              <td>Grain: Vertical</td>
+              <td><input type="checkbox" /></td>
+              <td><input type="checkbox" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="panel">
+        <h2>Assumed Assembly Fasteners &amp; Hardware (Base_Cabinet_01)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Category</th>
+              <th>Estimated Qty</th>
+              <th>Notes</th>
+              <th>Staged</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>#8 × 1-1/4" Cabinet Assembly Screws</td>
+              <td>Fastener</td>
+              <td>16</td>
+              <td>Carcass assembly (editable default)</td>
+              <td><input type="checkbox" /></td>
+            </tr>
+            <tr>
+              <td>1-1/4" Pocket-Hole Screws</td>
+              <td>Fastener</td>
+              <td>12</td>
+              <td>Face frame attachment</td>
+              <td><input type="checkbox" /></td>
+            </tr>
+            <tr>
+              <td>18ga × 1-1/4" Brad Nails</td>
+              <td>Fastener</td>
+              <td>24</td>
+              <td>Back panel tacking</td>
+              <td><input type="checkbox" /></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 06 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

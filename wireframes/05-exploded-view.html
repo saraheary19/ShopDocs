@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Exploded View - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Exploded Inspection</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a class="active" href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>5. Exploded View</h1>
+          <p>README Ref: Selectable single piece, adjustable explosion amount, size, material, 2D part view, notes.</p>
+        </div>
+        <div>
+          <button class="btn">Reset Explosion</button>
+          <button class="btn primary">Capture View for Build Book</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <label for="explodeRange"><strong>Explosion Amount:</strong></label>
+        <input id="explodeRange" type="range" min="0" max="100" value="55" />
+        <span class="badge">55%</span>
+        <span class="badge">Selected Part: Side_Panel_Left (Base_Cabinet_01)</span>
+      </div>
+
+      <div class="notice">
+        <strong>v2 Note (per README):</strong> Joinery build-up (dadoes, grooves, dowels, and cutaway section views) is deferred to <strong>v2</strong>. This v1 screen focuses on part separation and part metadata inspection.
+      </div>
+
+      <div class="split-main">
+        <div class="canvas-box">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:24px; margin-top:32px; align-items:center;">
+            <div class="wire-box" style="border:2px solid #2f3b52; background:#fff; text-align:center;">
+              <strong>[SELECTED]</strong><br />
+              Side_Panel_Left<br />
+              30.5" × 23.25" × 3/4"
+            </div>
+            <div class="wire-box" style="text-align:center;">
+              Bottom_Deck<br />
+              34.5" × 23.25" × 3/4"
+            </div>
+            <div class="wire-box" style="text-align:center;">
+              Side_Panel_Right<br />
+              30.5" × 23.25" × 3/4"
+            </div>
+          </div>
+          <div style="margin-top:24px; display:flex; justify-content:center; gap:24px;">
+            <div class="wire-box">Back_Panel (1/4" Birch Ply)</div>
+            <div class="wire-box">Face_Frame_Stile (3/4" Hard Maple)</div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <h2>Selected Part Details</h2>
+          <div class="field">
+            <label>Part Name / Semantic ID</label>
+            <input class="input-wire" type="text" value="Side_Panel_Left (part-001a)" readonly />
+          </div>
+          <div class="field">
+            <label>Finished Size (W × L × T)</label>
+            <input class="input-wire" type="text" value='23.25" × 30.50" × 0.75"' readonly />
+          </div>
+          <div class="field">
+            <label>Catalog Material</label>
+            <input class="input-wire" type="text" value="Birch Plywood (Sheet Good)" readonly />
+          </div>
+          <div class="field">
+            <label>2D Part View</label>
+            <div class="wire-box" style="height:90px; display:flex; align-items:center; justify-content:center; background:#fff;">
+              [2D Orthographic Part Outline: 23.25" × 30.50"]
+            </div>
+          </div>
+          <div class="field">
+            <label>Part Notes</label>
+            <textarea class="input-wire" rows="3">Grain vertical; front edge banded with 3/4" birch.</textarea>
+          </div>
+        </aside>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 05 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

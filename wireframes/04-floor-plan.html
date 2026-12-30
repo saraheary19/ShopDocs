@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: Floor Plan Layout - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Full Layout Reference</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a class="active" href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>4. Floor Plan Layout</h1>
+          <p>README Ref: Full-project top and front layout views with overall dimensions (e.g., full kitchen).</p>
+        </div>
+        <div>
+          <button class="btn">Toggle Overall Dimensions</button>
+          <button class="btn primary">Pin View to Build Book</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel">
+          <h2>Top Plan View (Overall Footprint)</h2>
+          <div class="canvas-box" style="min-height:280px;">
+            <div style="text-align:center; margin-bottom:10px;">
+              &lt;--------- Overall Run: <strong>120.00 in (10 ft)</strong> ---------&gt;
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr 24px; gap:4px; margin-top:24px;">
+              <div class="wire-box" style="height:90px; text-align:center;">Cab 1<br />36" × 24"</div>
+              <div class="wire-box" style="height:90px; text-align:center;">Cab 2<br />36" × 24"</div>
+              <div class="wire-box" style="height:90px; text-align:center;">Cab 3<br />46" × 24"</div>
+              <div class="wire-box" style="height:90px; font-size:10px; writing-mode:vertical-rl;">2" Filler</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Front Elevation View (Full Run)</h2>
+          <div class="canvas-box" style="min-height:280px;">
+            <div style="text-align:center; margin-bottom:10px;">
+              &lt;--------- Elevation Width: <strong>120.00 in</strong> | Height: <strong>34.50 in</strong> ---------&gt;
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr 24px; gap:4px; margin-top:24px;">
+              <div class="wire-box" style="height:130px; text-align:center;">Cab 1<br />[Door] [Door]</div>
+              <div class="wire-box" style="height:130px; text-align:center;">Cab 2 (Sink)<br />[False Front]</div>
+              <div class="wire-box" style="height:130px; text-align:center;">Cab 3<br />[3 Drawers]</div>
+              <div class="wire-box" style="height:130px; font-size:10px; writing-mode:vertical-rl;">Filler</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 04 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

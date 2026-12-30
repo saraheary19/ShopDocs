@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wireframe: 2D Sketch - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="wireframe.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">[WIREFRAME] SketchUp Shop Documents (Standalone)</div>
+    <div class="meta">Active Job: Kitchen_Base_Run_01 | Page 1 of 3</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Screens</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a class="active" href="02-sketch-2d.html">2. 2D Sketch</a></li>
+        <li><a href="03-model-3d.html">3. 3D Model View</a></li>
+        <li><a href="04-floor-plan.html">4. Floor Plan Layout</a></li>
+        <li><a href="05-exploded-view.html">5. Exploded View</a></li>
+        <li><a href="06-cut-list.html">6. Cut List</a></li>
+        <li><a href="07-cut-layout.html">7. Heuristic Layout</a></li>
+        <li><a href="08-buy-list.html">8. Material Buy List</a></li>
+        <li><a href="09-materials-catalog.html">9. Materials Catalog</a></li>
+        <li><a href="10-build-book.html">10. Build Book Export</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>2. 2D Sketch Workspace (Draw.io-style)</h1>
+          <p>README Ref: Lines, circles, freehand pen, explicit dimensions, text, notes, move, erase, multi-page, save to Job.</p>
+        </div>
+        <div>
+          <button class="btn">Undo</button>
+          <button class="btn">Redo</button>
+          <button class="btn primary">Save Pages to Job</button>
+          <a class="btn primary" href="03-model-3d.html">Generate 3D Model &rarr;</a>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button class="btn active">[Select / Move]</button>
+        <button class="btn">[Line]</button>
+        <button class="btn">[Circle]</button>
+        <button class="btn">[Pen (Freehand)]</button>
+        <button class="btn">[Text]</button>
+        <button class="btn">[Add Note]</button>
+        <button class="btn">[Erase]</button>
+        <span style="margin-left:auto; display:flex; gap:6px;">
+          <button class="btn">Clear Page</button>
+          <button class="btn">Clear Sketch</button>
+        </span>
+      </div>
+
+      <div class="split-main">
+        <div class="canvas-box">
+          <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
+            <span class="badge">Draw.io-style 2D Grid Canvas (Page 1: Base Wall)</span>
+            <span class="badge">Units: ft / in</span>
+          </div>
+
+          <!-- Wireframe sketch representation -->
+          <div class="wire-box" style="margin:24px auto; max-width:520px; background:#fff; border:2px solid #2f3b52;">
+            <div style="text-align:center; border-bottom:1px dashed #9aa2b1; padding-bottom:4px; margin-bottom:12px;">
+              &lt;--- Dimension: <strong>20 ft</strong> ---&gt;
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; height:120px;">
+              <div class="wire-box" style="text-align:center;">Base Cab 1<br />36" W × 24" D</div>
+              <div class="wire-box" style="text-align:center;">Sink Base<br />36" W × 24" D</div>
+              <div class="wire-box" style="text-align:center;">Drawer Bank<br />30" W × 24" D</div>
+            </div>
+            <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+              <div class="wire-box" style="border-radius:50%; width:80px; height:80px; display:flex; align-items:center; justify-content:center; text-align:center; font-size:11px;">
+                Circle<br />Dia: 20 ft
+              </div>
+              <div class="wire-box" style="flex:1; margin-left:16px;">
+                [Freehand Pen Outline Placeholder]<br />
+                [Text Label: "Leave 2 in filler at right wall"]
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <h2>Selection &amp; Notes</h2>
+          <div class="field">
+            <label>Selected Element</label>
+            <input class="input-wire" type="text" value="Line #L-04 (Wall Run)" readonly />
+          </div>
+          <div class="field">
+            <label>Explicit Dimension (Line / Diameter)</label>
+            <input class="input-wire" type="text" value="20 ft" />
+          </div>
+          <div class="field">
+            <label>Design Note (Carried to 3D / Build Book)</label>
+            <textarea class="input-wire" rows="4">Use 3/4" Birch Plywood for boxes; maple face frames.</textarea>
+          </div>
+          <hr />
+          <h2>Sketch Pages</h2>
+          <div style="display:flex; flex-direction:column; gap:6px;">
+            <button class="btn active">Page 1: Base Wall</button>
+            <button class="btn">Page 2: Island Sketch</button>
+            <button class="btn">Page 3: Upper Wall</button>
+            <button class="btn">+ Add New Page</button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="footer-note">
+        Wireframe 02 of 10 | Source of truth: <code>README.md</code>
+      </div>
+    </main>
+  </div>
+</div>
+</body>
+</html>

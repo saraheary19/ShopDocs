@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Project Hub - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">SketchUp Shop Documents</div>
+    <div class="meta">Git-Friendly JSON Storage | v1 Base</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Workspace</h3>
+      <ul class="nav-list">
+        <li><a class="active" href="index.html">1. Project Hub</a></li>
+        <li><a href="sketch.html">2. 2D Sketch</a></li>
+        <li><a class="disabled" href="#">3. 3D Model View (Next)</a></li>
+        <li><a class="disabled" href="#">4. Floor Plan (Next)</a></li>
+        <li><a class="disabled" href="#">5. Exploded View (Next)</a></li>
+        <li><a class="disabled" href="#">6. Cut List (Next)</a></li>
+        <li><a class="disabled" href="#">7. Heuristic Layout (Next)</a></li>
+        <li><a class="disabled" href="#">8. Material Buy List (Next)</a></li>
+        <li><a class="disabled" href="#">9. Materials Catalog (Next)</a></li>
+        <li><a class="disabled" href="#">10. Build Book (Next)</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1>Project Hub</h1>
+          <p>Create and open local woodshop projects stored as Git-friendly JSON folders.</p>
+        </div>
+        <button id="btnNewToggle" class="btn primary">+ New Project (Job)</button>
+      </div>
+
+      <div id="newProjectPanel" class="panel" style="display:none;">
+        <h2>Create New Project</h2>
+        <form id="newProjectForm" style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
+          <div class="field" style="margin:0; min-width:260px;">
+            <label for="projectName">Project Name</label>
+            <input id="projectName" class="input-wire" type="text" placeholder="e.g. Kitchen Base Run 01" required />
+          </div>
+          <div class="field" style="margin:0;">
+            <label for="projectUnits">Default Units</label>
+            <select id="projectUnits" class="input-wire">
+              <option value="in" selected>Inches (in)</option>
+              <option value="ft">Feet (ft)</option>
+              <option value="mm">Millimeters (mm)</option>
+              <option value="cm">Centimeters (cm)</option>
+            </select>
+          </div>
+          <button type="submit" class="btn primary">Create Job Folder</button>
+          <button type="button" id="btnCancelNew" class="btn">Cancel</button>
+        </form>
+      </div>
+
+      <div id="statusBanner" class="notice" style="display:none;"></div>
+
+      <div class="toolbar">
+        <span>Search Jobs:</span>
+        <input id="searchInput" class="input-wire" type="text" placeholder="Filter by project name..." />
+        <span class="badge">Storage: ./jobs/&lt;slug&gt;/</span>
+        <span class="badge ok">Offline Ready</span>
+      </div>
+
+      <div class="panel">
+        <h2>Local Projects</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Project Name</th>
+              <th>Folder</th>
+              <th>Units</th>
+              <th>Sketch Pages</th>
+              <th>Last Updated</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="projectsBody">
+            <tr><td colspan="6">Loading projects...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/hub.js"></script>
+</body>
+</html>

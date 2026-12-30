@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2D Sketch - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">SketchUp Shop Documents — 2D Sketch</div>
+    <div id="jobMeta" class="meta">Loading job...</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Workspace</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a class="active" href="sketch.html">2. 2D Sketch</a></li>
+        <li><a class="disabled" href="#">3. 3D Model View (Next)</a></li>
+        <li><a class="disabled" href="#">4. Floor Plan (Next)</a></li>
+        <li><a class="disabled" href="#">5. Exploded View (Next)</a></li>
+        <li><a class="disabled" href="#">6. Cut List (Next)</a></li>
+        <li><a class="disabled" href="#">7. Heuristic Layout (Next)</a></li>
+        <li><a class="disabled" href="#">8. Material Buy List (Next)</a></li>
+        <li><a class="disabled" href="#">9. Materials Catalog (Next)</a></li>
+        <li><a class="disabled" href="#">10. Build Book (Next)</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1 id="sketchTitle">2D Sketch Workspace</h1>
+          <p>Draw.io-style 2D sketching: lines, circles, freehand pen, dimensions, text, notes, and multi-page saving.</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnUndo" class="btn" disabled>Undo</button>
+          <button id="btnRedo" class="btn" disabled>Redo</button>
+          <button id="btnSave" class="btn primary">Save Pages to Job</button>
+        </div>
+      </div>
+
+      <div id="sketchNotice" class="notice" style="display:none;"></div>
+
+      <div class="toolbar" id="toolBar">
+        <button class="btn active" data-tool="select">Select / Move</button>
+        <button class="btn" data-tool="line">Line</button>
+        <button class="btn" data-tool="rect">Rectangle</button>
+        <button class="btn" data-tool="circle">Circle</button>
+        <button class="btn" data-tool="pen">Pen (Freehand)</button>
+        <button class="btn" data-tool="text">Text</button>
+        <button class="btn" data-tool="note">Add Note</button>
+        <button class="btn" data-tool="erase">Erase</button>
+        <span style="margin-left:auto; display:flex; gap:6px; align-items:center;">
+          <span class="badge mono" id="scaleBadge">Scale: 20 px = 1 ft</span>
+          <button id="btnClearPage" class="btn">Clear Page</button>
+          <button id="btnClearSketch" class="btn">Clear Sketch</button>
+        </span>
+      </div>
+
+      <div class="split-main">
+        <div class="canvas-wrap">
+          <canvas id="sketchCanvas" width="900" height="520"></canvas>
+        </div>
+
+        <aside class="panel">
+          <h2>Selection &amp; Properties</h2>
+          <div id="noSelectionMsg" class="wire-box" style="margin-bottom:12px;">
+            Click an element with <strong>Select / Move</strong> to inspect or set its dimension, text, or note.
+          </div>
+
+          <div id="inspectorFields" style="display:none;">
+            <div class="field">
+              <label>Element</label>
+              <input id="propType" class="input-wire mono" type="text" readonly />
+            </div>
+
+            <div id="dimensionGroup" class="field">
+              <label id="dimensionLabel">Dimension (e.g. 20 ft, 24 in, 600 mm)</label>
+              <div style="display:flex; gap:6px;">
+                <input id="propDimension" class="input-wire mono" type="text" placeholder="e.g. 20 ft" style="flex:1;" />
+                <button id="btnApplyDim" class="btn primary" type="button">Apply</button>
+              </div>
+            </div>
+
+            <div id="rectDimGroup" class="field" style="display:none;">
+              <label>Rectangle Size (Width × Height)</label>
+              <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; margin-bottom:6px;">
+                <input id="propRectWidth" class="input-wire mono" type="text" placeholder="W (e.g. 36 in)" style="width:100%; min-width:0;" />
+                <input id="propRectHeight" class="input-wire mono" type="text" placeholder="H (e.g. 24 in)" style="width:100%; min-width:0;" />
+              </div>
+              <button id="btnApplyRectDim" class="btn primary" type="button">Apply Width &amp; Height</button>
+            </div>
+
+            <div id="textGroup" class="field">
+              <label id="textLabel">Text / Note Content</label>
+              <textarea id="propText" class="input-wire" rows="3"></textarea>
+              <button id="btnApplyText" class="btn" type="button" style="margin-top:4px;">Update Text / Note</button>
+            </div>
+          </div>
+
+          <hr style="border:none; border-top:1px solid var(--border); margin:14px 0;" />
+
+          <h2>Sketch Pages</h2>
+          <div class="field">
+            <label for="pageTitleInput">Current Page Title</label>
+            <div style="display:flex; gap:6px;">
+              <input id="pageTitleInput" class="input-wire" type="text" style="flex:1;" />
+              <button id="btnRenamePage" class="btn" type="button">Rename</button>
+            </div>
+          </div>
+          <div id="pageTabs" class="page-tabs"></div>
+          <button id="btnAddPage" class="btn" type="button" style="margin-top:8px; width:100%;">+ Add New Page</button>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/sketch.js"></script>
+</body>
+</html>
