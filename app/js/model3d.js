@@ -1,0 +1,475 @@
+import { generate3DFromSketches, getProject, listProjects, saveModel } from "./api.js";
+
+const canvas = document.getElementById("modelCanvas");
+const ctx = canvas.getContext("2d");
+const jobMeta = document.getElementById("jobMeta");
+const modelTitle = document.getElementById("modelTitle");
+const modelNotice = document.getElementById("modelNotice");
+const navSketch = document.getElementById("navSketch");
+
+const btnGenerate3D = document.getElementById("btnGenerate3D");
+const btnAddPart = document.getElementById("btnAddPart");
+const btnUndo = document.getElementById("btnUndo");
+const btnRedo = document.getElementById("btnRedo");
+const btnSaveModel = document.getElementById("btnSaveModel");
+const btnZoomIn = document.getElementById("btnZoomIn");
+const btnZoomOut = document.getElementById("btnZoomOut");
+const btnZoomFit = document.getElementById("btnZoomFit");
+
+const partList = document.getElementById("partList");
+const noPartMsg = document.getElementById("noPartMsg");
+const partInspector = document.getElementById("partInspector");
+const partName = document.getElementById("partName");
+const partW = document.getElementById("partW");
+const partL = document.getElementById("partL");
+const partH = document.getElementById("partH");
+const partX = document.getElementById("partX");
+const partY = document.getElementById("partY");
+const partZ = document.getElementById("partZ");
+const partMaterial = document.getElementById("partMaterial");
+const partColor = document.getElementById("partColor");
+const partNotes = document.getElementById("partNotes");
+const btnApplyPart = document.getElementById("btnApplyPart");
+const btnDeletePart = document.getElementById("btnDeletePart");
+const measureBox = document.getElementById("measureBox");
+const measureText = document.getElementById("measureText");
+
+let activeSlug = null;
+let projectMeta = null;
+let model = { schemaVersion: 1, assemblies: [], parts: [], dimensions: [] };
+let selectedPartId = null;
+let activeMode = "select";
+let measurePickA = null;
+let measurePair = null;
+
+let undoStack = [];
+let redoStack = [];
+
+// Camera state (yaw/pitch in radians, zoom scale)
+let camYaw = 0.65;
+let camPitch = 0.45;
+let camZoom = 3.2;
+let isOrbiting = false;
+let orbitMoved = false;
+let lastPointer = null;
+let projectedFaces = [];
+
+const VIEWS = {
+  iso: { yaw: 0.65, pitch: 0.45 },
+  front: { yaw: 0, pitch: 0 },
+  back: { yaw: Math.PI, pitch: 0 },
+  left: { yaw: -Math.PI / 2, pitch: 0 },
+  right: { yaw: Math.PI / 2, pitch: 0 },
+  top: { yaw: 0, pitch: Math.PI / 2 - 0.001 },
+  bottom: { yaw: 0, pitch: -Math.PI / 2 + 0.001 },
+};
+
+function showNotice(msg, isError = false) {
+  modelNotice.textContent = msg;
+  modelNotice.style.display = "block";
+  modelNotice.style.borderColor = isError ? "#dc2626" : "#f59e0b";
+  modelNotice.style.background = isError ? "#fef2f2" : "#fffbeb";
+}
+
+function cloneModel(m) {
+  return JSON.parse(JSON.stringify(m));
+}
+
+function pushUndo() {
+  undoStack.push(cloneModel(model));
+  if (undoStack.length > 50) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function updateHistoryButtons() {
+  btnUndo.disabled = undoStack.length === 0;
+  btnRedo.disabled = redoStack.length === 0;
+}
+
+function getSceneCenter() {
+  if (!model.parts.length) return { x: 0, y: 17, z: 0 };
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const p of model.parts) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x + p.width);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y + p.height);
+    minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z + p.length);
+  }
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, z: (minZ + maxZ) / 2 };
+}
+
+function projectPoint(pt, center) {
+  const dx = pt.x - center.x;
+  const dy = pt.y - center.y;
+  const dz = pt.z - center.z;
+
+  const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+  const x1 = dx * cosY - dz * sinY;
+  const z1 = dx * sinY + dz * cosY;
+
+  const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+  const y2 = dy * cosP - z1 * sinP;
+  const z2 = dy * sinP + z1 * cosP;
+
+  return {
+    sx: canvas.width / 2 + x1 * camZoom,
+    sy: canvas.height / 2 - y2 * camZoom,
+    depth: z2,
+  };
+}
+
+function shadeHex(hex, factor) {
+  const clean = (hex || "#e6cfa8").replace("#", "");
+  const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
+  const r = Math.min(255, Math.max(0, Math.round(((num >> 16) & 255) * factor)));
+  const g = Math.min(255, Math.max(0, Math.round(((num >> 8) & 255) * factor)));
+  const b = Math.min(255, Math.max(0, Math.round((num & 255) * factor)));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function buildPartFaces(p) {
+  const x0 = p.x, x1 = p.x + p.width;
+  const y0 = p.y, y1 = p.y + p.height;
+  const z0 = p.z, z1 = p.z + p.length;
+  const v = [
+    { x: x0, y: y0, z: z0 }, { x: x1, y: y0, z: z0 }, { x: x1, y: y1, z: z0 }, { x: x0, y: y1, z: z0 },
+    { x: x0, y: y0, z: z1 }, { x: x1, y: y0, z: z1 }, { x: x1, y: y1, z: z1 }, { x: x0, y: y1, z: z1 },
+  ];
+  return [
+    { part: p, verts: [v[4], v[5], v[6], v[7]], shade: 1.0 },   // Front
+    { part: p, verts: [v[1], v[0], v[3], v[2]], shade: 0.78 },  // Back
+    { part: p, verts: [v[3], v[2], v[6], v[7]], shade: 1.08 },  // Top
+    { part: p, verts: [v[0], v[1], v[5], v[4]], shade: 0.68 },  // Bottom
+    { part: p, verts: [v[1], v[5], v[6], v[2]], shade: 0.9 },   // Right
+    { part: p, verts: [v[0], v[4], v[7], v[3]], shade: 0.84 },  // Left
+  ];
+}
+
+function renderScene() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#faf7f2";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const center = getSceneCenter();
+  const allFaces = [];
+  for (const p of model.parts) {
+    for (const face of buildPartFaces(p)) {
+      const pts = face.verts.map((vt) => projectPoint(vt, center));
+      const avgDepth = pts.reduce((sum, pt) => sum + pt.depth, 0) / pts.length;
+      allFaces.push({ part: p, pts, avgDepth, shade: face.shade });
+    }
+  }
+  allFaces.sort((a, b) => a.avgDepth - b.avgDepth);
+  projectedFaces = allFaces;
+
+  for (const f of allFaces) {
+    const isSel = f.part.id === selectedPartId;
+    ctx.beginPath();
+    ctx.moveTo(f.pts[0].sx, f.pts[0].sy);
+    for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].sx, f.pts[i].sy);
+    ctx.closePath();
+    ctx.fillStyle = shadeHex(f.part.color || "#e6cfa8", f.shade);
+    ctx.fill();
+    ctx.strokeStyle = isSel ? "#b45309" : "#4a3f35";
+    ctx.lineWidth = isSel ? 2.2 : 1;
+    ctx.stroke();
+  }
+
+  // Draw pinned 3D dimension callouts
+  for (const p of model.parts) {
+    if (!model.dimensions?.includes(p.id)) continue;
+    const topCenter = projectPoint({ x: p.x + p.width / 2, y: p.y + p.height + 4, z: p.z + p.length / 2 }, center);
+    const label = `${p.width}"W × ${p.length}"L × ${p.height}"H`;
+    ctx.font = "600 12px ui-monospace, Consolas, monospace";
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "#fffbeb";
+    ctx.strokeStyle = "#b45309";
+    ctx.fillRect(topCenter.sx - tw / 2 - 6, topCenter.sy - 16, tw + 12, 20);
+    ctx.strokeRect(topCenter.sx - tw / 2 - 6, topCenter.sy - 16, tw + 12, 20);
+    ctx.fillStyle = "#231f1c";
+    ctx.fillText(label, topCenter.sx - tw / 2, topCenter.sy - 2);
+  }
+
+  // Draw measurement line if two parts selected in Measure mode
+  if (measurePair) {
+    const [a, b] = measurePair;
+    const ca = projectPoint({ x: a.x + a.width / 2, y: a.y + a.height / 2, z: a.z + a.length / 2 }, center);
+    const cb = projectPoint({ x: b.x + b.width / 2, y: b.y + b.height / 2, z: b.z + b.length / 2 }, center);
+    ctx.save();
+    ctx.strokeStyle = "#b45309";
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(ca.sx, ca.sy); ctx.lineTo(cb.sx, cb.sy); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function pointInPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].sx, yi = pts[i].sy;
+    const xj = pts[j].sx, yj = pts[j].sy;
+    const intersect = yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function pickPartAt(sx, sy) {
+  for (let i = projectedFaces.length - 1; i >= 0; i--) {
+    if (pointInPoly(sx, sy, projectedFaces[i].pts)) return projectedFaces[i].part;
+  }
+  return null;
+}
+
+function renderPartList() {
+  if (!model.parts.length) {
+    partList.innerHTML = '<div class="wire-box">No 3D parts yet. Click <strong>Generate from 2D</strong> or <strong>+ Add 3D Part</strong>.</div>';
+    return;
+  }
+  partList.innerHTML = model.parts
+    .map(
+      (p) =>
+        `<button class="btn ${p.id === selectedPartId ? "active" : ""}" data-part-id="${p.id}" type="button">${p.name} (${p.width}×${p.length}×${p.height}")</button>`
+    )
+    .join("");
+}
+
+function syncInspector() {
+  const p = model.parts.find((item) => item.id === selectedPartId);
+  if (!p) {
+    noPartMsg.style.display = "block";
+    partInspector.style.display = "none";
+    return;
+  }
+  noPartMsg.style.display = "none";
+  partInspector.style.display = "block";
+  partName.value = p.name;
+  partW.value = p.width;
+  partL.value = p.length;
+  partH.value = p.height;
+  partX.value = p.x;
+  partY.value = p.y;
+  partZ.value = p.z;
+  partMaterial.value = p.material || "Birch Plywood";
+  partColor.value = p.color || "#e6cfa8";
+  partNotes.value = p.notes || "";
+}
+
+function renderAll() {
+  renderPartList();
+  syncInspector();
+  renderScene();
+  updateHistoryButtons();
+}
+
+// Toolbar view buttons
+document.querySelectorAll("[data-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const preset = VIEWS[btn.dataset.view];
+    camYaw = preset.yaw;
+    camPitch = preset.pitch;
+    document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderScene();
+  });
+});
+
+document.querySelectorAll("[data-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeMode = btn.dataset.mode;
+    measureBox.style.display = activeMode === "measure" ? "block" : "none";
+    measurePickA = null;
+    document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+
+btnZoomIn.addEventListener("click", () => { camZoom = Math.min(14, camZoom * 1.2); renderScene(); });
+btnZoomOut.addEventListener("click", () => { camZoom = Math.max(0.6, camZoom / 1.2); renderScene(); });
+btnZoomFit.addEventListener("click", () => { camZoom = 3.2; camYaw = 0.65; camPitch = 0.45; renderScene(); });
+
+canvas.addEventListener("mousedown", (e) => {
+  isOrbiting = true;
+  orbitMoved = false;
+  lastPointer = { x: e.clientX, y: e.clientY };
+});
+
+canvas.addEventListener("mousemove", (e) => {
+  if (!isOrbiting || !lastPointer) return;
+  const dx = e.clientX - lastPointer.x;
+  const dy = e.clientY - lastPointer.y;
+  if (Math.abs(dx) > 2 || Math.abs(dy) > 2) orbitMoved = true;
+  camYaw += dx * 0.01;
+  camPitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, camPitch + dy * 0.01));
+  lastPointer = { x: e.clientX, y: e.clientY };
+  renderScene();
+});
+
+window.addEventListener("mouseup", (e) => {
+  if (!isOrbiting) return;
+  isOrbiting = false;
+  if (!orbitMoved) {
+    const rect = canvas.getBoundingClientRect();
+    const sx = ((e.clientX - rect.left) * canvas.width) / rect.width;
+    const sy = ((e.clientY - rect.top) * canvas.height) / rect.height;
+    const hit = pickPartAt(sx, sy);
+    if (hit) {
+      if (activeMode === "measure") {
+        if (!measurePickA) {
+          measurePickA = hit;
+          measureText.textContent = `Start: ${hit.name}. Click second part...`;
+        } else {
+          const d = Math.hypot(
+            hit.x + hit.width / 2 - (measurePickA.x + measurePickA.width / 2),
+            hit.y + hit.height / 2 - (measurePickA.y + measurePickA.height / 2),
+            hit.z + hit.length / 2 - (measurePickA.z + measurePickA.length / 2)
+          );
+          measurePair = [measurePickA, hit];
+          measureText.textContent = `${measurePickA.name} <-> ${hit.name}: ${d.toFixed(2)} in`;
+          measurePickA = null;
+          renderScene();
+        }
+      } else if (activeMode === "dimension") {
+        pushUndo();
+        model.dimensions = model.dimensions || [];
+        const idx = model.dimensions.indexOf(hit.id);
+        if (idx >= 0) model.dimensions.splice(idx, 1);
+        else model.dimensions.push(hit.id);
+        renderAll();
+      } else {
+        selectedPartId = hit.id;
+        renderAll();
+      }
+    }
+  }
+});
+
+partList.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-part-id]");
+  if (!btn) return;
+  selectedPartId = btn.dataset.partId;
+  renderAll();
+});
+
+partMaterial.addEventListener("change", () => {
+  const opt = partMaterial.selectedOptions[0];
+  if (opt?.dataset.color) partColor.value = opt.dataset.color;
+});
+
+btnApplyPart.addEventListener("click", () => {
+  const p = model.parts.find((item) => item.id === selectedPartId);
+  if (!p) return;
+  const w = parseFloat(partW.value), l = parseFloat(partL.value), h = parseFloat(partH.value);
+  if (!(w > 0 && l > 0 && h > 0)) {
+    showNotice("Width, Length, and Height must be greater than zero.", true);
+    return;
+  }
+  pushUndo();
+  p.name = partName.value.trim() || p.name;
+  p.width = w;
+  p.length = l;
+  p.height = h;
+  p.x = parseFloat(partX.value) || 0;
+  p.y = parseFloat(partY.value) || 0;
+  p.z = parseFloat(partZ.value) || 0;
+  p.material = partMaterial.value;
+  p.color = partColor.value;
+  p.notes = partNotes.value;
+  renderAll();
+});
+
+btnDeletePart.addEventListener("click", () => {
+  if (!selectedPartId) return;
+  pushUndo();
+  model.parts = model.parts.filter((p) => p.id !== selectedPartId);
+  selectedPartId = null;
+  renderAll();
+});
+
+btnAddPart.addEventListener("click", () => {
+  pushUndo();
+  const next = model.parts.length + 1;
+  const part = {
+    id: crypto.randomUUID ? crypto.randomUUID() : `part-${Date.now()}`,
+    name: `Cabinet_${String(next).padStart(2, "0")}`,
+    type: "Cabinet Box",
+    x: (next - 1) * 38,
+    y: 0,
+    z: 0,
+    width: 36,
+    length: 24,
+    height: 34.5,
+    material: "Birch Plywood",
+    color: "#e6cfa8",
+    notes: "",
+  };
+  model.parts.push(part);
+  selectedPartId = part.id;
+  renderAll();
+});
+
+btnGenerate3D.addEventListener("click", async () => {
+  if (!activeSlug) return;
+  try {
+    pushUndo();
+    const updated = await generate3DFromSketches(activeSlug, 24.0);
+    model = updated.model;
+    selectedPartId = model.parts[0]?.id || null;
+    showNotice(`Generated ${model.parts.length} 3D part(s) from 2D sketch rectangles.`);
+    renderAll();
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+btnUndo.addEventListener("click", () => {
+  if (!undoStack.length) return;
+  redoStack.push(cloneModel(model));
+  model = undoStack.pop();
+  renderAll();
+});
+
+btnRedo.addEventListener("click", () => {
+  if (!redoStack.length) return;
+  undoStack.push(cloneModel(model));
+  model = redoStack.pop();
+  renderAll();
+});
+
+btnSaveModel.addEventListener("click", async () => {
+  if (!activeSlug) return;
+  try {
+    const saved = await saveModel(activeSlug, model);
+    model = saved.model;
+    showNotice(`Saved ${model.parts.length} 3D part(s) to ./jobs/${activeSlug}/model/scene.json`);
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
+
+async function init() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    let slug = params.get("job");
+    if (!slug) {
+      const list = await listProjects();
+      if (!list.projects?.length) {
+        showNotice("No projects found. Create one in the Project Hub first.", true);
+        return;
+      }
+      slug = list.projects[0].slug;
+    }
+    const data = await getProject(slug);
+    activeSlug = data.project.slug;
+    projectMeta = data.project;
+    model = data.model || { schemaVersion: 1, assemblies: [], parts: [], dimensions: [] };
+    selectedPartId = model.parts[0]?.id || null;
+    navSketch.href = `sketch.html?job=${encodeURIComponent(activeSlug)}`;
+    modelTitle.textContent = `3D Model — ${projectMeta.name}`;
+    jobMeta.textContent = `Job: ${projectMeta.slug} | Units: ${projectMeta.units}`;
+    renderAll();
+  } catch (err) {
+    showNotice(`Could not load 3D model (${err.message}). Make sure python server/app_server.py is running.`, true);
+  }
+}
+
+init();

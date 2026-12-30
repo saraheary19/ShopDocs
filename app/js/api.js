@@ -34,3 +34,25 @@ export async function saveSketches(slug, pages, commandNote = "save_sketches") {
   if (!res.ok) throw new Error(data.error || "Failed to save sketches");
   return data;
 }
+
+export async function generate3DFromSketches(slug, defaultDepthIn = 24.0) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/generate-3d`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ defaultDepthIn }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to generate 3D model");
+  return data;
+}
+
+export async function saveModel(slug, model, commandNote = "save_model") {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/model`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model, commandNote }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to save 3D model");
+  return data;
+}

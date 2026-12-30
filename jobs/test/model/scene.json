@@ -1,5 +1,82 @@
 {
   "schemaVersion": 1,
   "assemblies": [],
-  "parts": []
+  "parts": [
+    {
+      "id": "c9f72451-2909-4152-afcd-b726dcc4c074",
+      "sourceElementId": "d20e7747-049d-4363-9424-8ea5e0049307",
+      "name": "Floor_01",
+      "type": "Floor",
+      "x": 44.03,
+      "y": -1.0,
+      "z": -4.0,
+      "width": 156.93,
+      "length": 60.0,
+      "height": 1.0,
+      "material": "Room Surface",
+      "color": "#d6c7b2",
+      "notes": "Floor reference from Page 1"
+    },
+    {
+      "id": "48ed8312-53dd-4f3f-9af2-f783d963a13c",
+      "sourceElementId": "7843ab2d-d132-479c-b39f-9f0b613263f8",
+      "name": "Wall_01",
+      "type": "Wall",
+      "x": 49.89,
+      "y": -1.2,
+      "z": 0.0,
+      "width": 4.0,
+      "length": 48.0,
+      "height": 129.0,
+      "material": "Room Surface",
+      "color": "#cbd5e1",
+      "notes": "Wall reference from Page 1"
+    },
+    {
+      "id": "eb176a06-ec50-454c-93c6-9cf67b593b2a",
+      "sourceElementId": "4baa896b-b045-4903-be8a-b50a67da19dd",
+      "name": "Wall_02",
+      "type": "Wall",
+      "x": 196.28,
+      "y": 1.8,
+      "z": 0.0,
+      "width": 4.0,
+      "length": 48.0,
+      "height": 121.2,
+      "material": "Room Surface",
+      "color": "#cbd5e1",
+      "notes": "Wall reference from Page 1"
+    },
+    {
+      "id": "2984d39f-7109-4881-b4af-3cd314065f05",
+      "sourceElementId": "2724f57b-c8d2-4229-bad7-006a2cfc3c21",
+      "name": "Cabinet_01",
+      "type": "Cabinet Box",
+      "x": 51.65,
+      "y": 1.2,
+      "z": 0.0,
+      "width": 144.0,
+      "length": 24.0,
+      "height": 60.0,
+      "material": "Birch Plywood",
+      "color": "#e6cfa8",
+      "notes": "Generated from Page 1"
+    },
+    {
+      "id": "692f9091-0a27-472e-900c-d3b1dcdb5208",
+      "sourceElementId": "d80ff309-04ec-4255-b7c8-3ade070c1d39",
+      "name": "Cabinet_02",
+      "type": "Cabinet Box",
+      "x": 51.06,
+      "y": 78.6,
+      "z": 0.0,
+      "width": 144.0,
+      "length": 24.0,
+      "height": 36.0,
+      "material": "Birch Plywood",
+      "color": "#e6cfa8",
+      "notes": "Generated from Page 1"
+    }
+  ],
+  "dimensions": []
 }

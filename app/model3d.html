@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Model View - SketchUp Shop Documents</title>
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">SketchUp Shop Documents — 3D Model View</div>
+    <div id="jobMeta" class="meta">Loading job...</div>
+  </header>
+
+  <div class="main-layout">
+    <nav class="sidebar">
+      <h3>Workspace</h3>
+      <ul class="nav-list">
+        <li><a href="index.html">1. Project Hub</a></li>
+        <li><a id="navSketch" href="sketch.html">2. 2D Sketch</a></li>
+        <li><a class="active" href="model3d.html">3. 3D Model View</a></li>
+        <li><a class="disabled" href="#">4. Floor Plan (Next)</a></li>
+        <li><a class="disabled" href="#">5. Exploded View (Next)</a></li>
+        <li><a class="disabled" href="#">6. Cut List (Next)</a></li>
+        <li><a class="disabled" href="#">7. Heuristic Layout (Next)</a></li>
+        <li><a class="disabled" href="#">8. Material Buy List (Next)</a></li>
+        <li><a class="disabled" href="#">9. Materials Catalog (Next)</a></li>
+        <li><a class="disabled" href="#">10. Build Book (Next)</a></li>
+      </ul>
+    </nav>
+
+    <main class="content">
+      <div class="page-header">
+        <div>
+          <h1 id="modelTitle">3D Model View</h1>
+          <p>Orbit, inspect standard views, measure, dimension, and edit 3D Width × Length × Height.</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="btnGenerate3D" class="btn">Generate from 2D</button>
+          <button id="btnAddPart" class="btn">+ Add 3D Part</button>
+          <button id="btnUndo" class="btn" disabled>Undo</button>
+          <button id="btnRedo" class="btn" disabled>Redo</button>
+          <button id="btnSaveModel" class="btn primary">Save 3D Model</button>
+        </div>
+      </div>
+
+      <div id="modelNotice" class="notice" style="display:none;"></div>
+
+      <div class="toolbar">
+        <strong>Views:</strong>
+        <button class="btn active" data-view="iso">Iso</button>
+        <button class="btn" data-view="front">Front</button>
+        <button class="btn" data-view="back">Back</button>
+        <button class="btn" data-view="left">Left</button>
+        <button class="btn" data-view="right">Right</button>
+        <button class="btn" data-view="top">Top</button>
+        <button class="btn" data-view="bottom">Bottom</button>
+
+        <span style="margin-left:8px;"><strong>Tools:</strong></span>
+        <button class="btn active" data-mode="select">Select / Orbit</button>
+        <button class="btn" data-mode="measure">Measure</button>
+        <button class="btn" data-mode="dimension">Add Dimension</button>
+
+        <span style="margin-left:auto; display:flex; gap:6px;">
+          <button id="btnZoomIn" class="btn">Zoom +</button>
+          <button id="btnZoomOut" class="btn">Zoom -</button>
+          <button id="btnZoomFit" class="btn">Zoom Fit</button>
+        </span>
+      </div>
+
+      <div class="split-main">
+        <div class="canvas-wrap">
+          <canvas id="modelCanvas" width="900" height="520" style="display:block; width:100%; height:520px; cursor:grab;"></canvas>
+        </div>
+
+        <aside class="panel">
+          <h2>Parts &amp; Inspector</h2>
+          <div id="partList" class="page-tabs" style="margin-bottom:12px; max-height:130px; overflow:auto;"></div>
+
+          <div id="noPartMsg" class="wire-box">
+            Click a 3D part or pick one above to edit Width, Length, Height, material, and color.
+          </div>
+
+          <div id="partInspector" style="display:none;">
+            <div class="field">
+              <label for="partName">Part / Assembly Name</label>
+              <input id="partName" class="input-wire" type="text" />
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
+              <div class="field">
+                <label for="partW">Width (in)</label>
+                <input id="partW" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+              </div>
+              <div class="field">
+                <label for="partL">Depth / L (in)</label>
+                <input id="partL" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+              </div>
+              <div class="field">
+                <label for="partH">Height (in)</label>
+                <input id="partH" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
+              <div class="field">
+                <label for="partX">X (in)</label>
+                <input id="partX" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+              </div>
+              <div class="field">
+                <label for="partY">Y (in)</label>
+                <input id="partY" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+              </div>
+              <div class="field">
+                <label for="partZ">Z (in)</label>
+                <input id="partZ" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="partMaterial">Material &amp; Finish Color</label>
+              <div style="display:grid; grid-template-columns:1fr 48px; gap:6px;">
+                <select id="partMaterial" class="input-wire">
+                  <option value="Birch Plywood" data-color="#e6cfa8">Birch Plywood</option>
+                  <option value="Hard Maple" data-color="#d9b382">Hard Maple</option>
+                  <option value="Poplar" data-color="#c9cfa8">Poplar</option>
+                  <option value="White Oak" data-color="#b99362">White Oak</option>
+                </select>
+                <input id="partColor" type="color" value="#e6cfa8" style="width:100%; height:32px; border:1px solid var(--border); border-radius:6px; padding:2px;" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="partNotes">Notes</label>
+              <textarea id="partNotes" class="input-wire" rows="2"></textarea>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button id="btnApplyPart" class="btn primary" type="button" style="flex:1;">Apply Changes</button>
+              <button id="btnDeletePart" class="btn" type="button">Delete</button>
+            </div>
+          </div>
+
+          <div id="measureBox" class="wire-box" style="margin-top:12px; display:none;">
+            <strong>Measure Readout:</strong>
+            <div id="measureText" class="mono" style="margin-top:4px;">Click two parts to measure center-to-center distance.</div>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+</div>
+<script type="module" src="js/model3d.js"></script>
+</body>
+</html>

@@ -19,7 +19,7 @@
       <ul class="nav-list">
         <li><a href="index.html">1. Project Hub</a></li>
         <li><a class="active" href="sketch.html">2. 2D Sketch</a></li>
-        <li><a class="disabled" href="#">3. 3D Model View (Next)</a></li>
+        <li><a id="navModel3D" href="model3d.html">3. 3D Model View</a></li>
         <li><a class="disabled" href="#">4. Floor Plan (Next)</a></li>
         <li><a class="disabled" href="#">5. Exploded View (Next)</a></li>
         <li><a class="disabled" href="#">6. Cut List (Next)</a></li>
@@ -40,6 +40,7 @@
           <button id="btnUndo" class="btn" disabled>Undo</button>
           <button id="btnRedo" class="btn" disabled>Redo</button>
           <button id="btnSave" class="btn primary">Save Pages to Job</button>
+          <a id="btnOpen3D" class="btn" href="model3d.html">3D Model &rarr;</a>
         </div>
       </div>
 
@@ -98,9 +99,31 @@
               <label>Rectangle Size (Width × Height)</label>
               <div style="display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:6px; margin-bottom:6px;">
                 <input id="propRectWidth" class="input-wire mono" type="text" placeholder="W (e.g. 36 in)" style="width:100%; min-width:0;" />
-                <input id="propRectHeight" class="input-wire mono" type="text" placeholder="H (e.g. 24 in)" style="width:100%; min-width:0;" />
+                <input id="propRectHeight" class="input-wire mono" type="text" placeholder="H (e.g. 34.5 in)" style="width:100%; min-width:0;" />
               </div>
               <button id="btnApplyRectDim" class="btn primary" type="button">Apply Width &amp; Height</button>
+            </div>
+
+            <div id="roleGroup" class="field" style="display:none;">
+              <label for="propRole">3D Role (Cabinet / Floor / Wall)</label>
+              <select id="propRole" class="input-wire">
+                <option value="cabinet">Cabinet / Part</option>
+                <option value="floor">Floor Reference</option>
+                <option value="wall">Wall Reference</option>
+              </select>
+            </div>
+
+            <div id="cabinetTypeGroup" class="field" style="display:none;">
+              <label for="propCabinetType">Cabinet Type Preset</label>
+              <select id="propCabinetType" class="input-wire">
+                <option value="base_doors">Base Cabinet (Doors)</option>
+                <option value="sink_base">Sink Base (False Front + Doors)</option>
+                <option value="drawer_3">Drawer Bank (3 Drawers)</option>
+                <option value="drawer_4">Drawer Bank (4 Drawers)</option>
+                <option value="open_shelf">Open Shelf Base</option>
+                <option value="tall_pantry">Tall Pantry Cabinet</option>
+                <option value="upper_wall">Upper Wall Cabinet (12" D)</option>
+              </select>
             </div>
 
             <div id="textGroup" class="field">

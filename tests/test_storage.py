@@ -114,6 +114,49 @@ class TestProjectStore(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.store.save_sketches(slug, bad_rect)
 
+    def test_generate_3d_from_sketches_and_validate_model(self) -> None:
+        created = self.store.create_project("Kitchen 3D", units="in")
+        slug = created["project"]["slug"]
+
+        # 60 px = 36 in width, 57.5 px = 34.5 in height at 20 px = 12 in
+        self.store.save_sketches(
+            slug,
+            [{"title": "Page 1", "elements": [{"type": "rect", "x": 20, "y": 20, "w": 60, "h": 57.5}]}],
+        )
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        parts = generated["model"]["parts"]
+        self.assertEqual(len(parts), 1)
+        self.assertEqual(parts[0]["width"], 36.0)
+        self.assertEqual(parts[0]["height"], 34.5)
+        self.assertEqual(parts[0]["length"], 24.0)
+
+        # Reject invalid 3D height <= 0
+        with self.assertRaises(ValidationError):
+            self.store.save_model(slug, {"parts": [{"name": "Bad", "width": 36, "length": 24, "height": 0}]})
+
+    def test_generate_3d_floor_and_wall_from_2d_roles(self) -> None:
+        created = self.store.create_project("Room Context", units="in")
+        slug = created["project"]["slug"]
+
+        self.store.save_sketches(
+            slug,
+            [
+                {
+                    "title": "Elevation",
+                    "elements": [
+                        {"type": "line", "x1": 0, "y1": 200, "x2": 200, "y2": 200, "role": "floor"},
+                        {"type": "line", "x1": 0, "y1": 40, "x2": 200, "y2": 40, "role": "wall"},
+                        {"type": "rect", "x": 20, "y": 142.5, "w": 60, "h": 57.5, "role": "cabinet"},
+                    ],
+                }
+            ],
+        )
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        types = [p["type"] for p in generated["model"]["parts"]]
+        self.assertIn("Floor", types)
+        self.assertIn("Wall", types)
+        self.assertIn("Cabinet Box", types)
+
 
 if __name__ == "__main__":
     unittest.main()

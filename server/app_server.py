@@ -94,6 +94,25 @@ class ShopAppHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, updated)
                 return
 
+            if path.startswith("/api/projects/") and path.endswith("/generate-3d"):
+                slug = path[len("/api/projects/"):-len("/generate-3d")].strip("/")
+                updated = self.store.generate_3d_from_sketches(
+                    slug=slug,
+                    default_depth_in=float(body.get("defaultDepthIn", 24.0)),
+                )
+                self._send_json(HTTPStatus.OK, updated)
+                return
+
+            if path.startswith("/api/projects/") and path.endswith("/model"):
+                slug = path[len("/api/projects/"):-len("/model")].strip("/")
+                updated = self.store.save_model(
+                    slug=slug,
+                    model=body.get("model", {}),
+                    command_note=str(body.get("commandNote", "save_model")),
+                )
+                self._send_json(HTTPStatus.OK, updated)
+                return
+
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Unknown API endpoint"})
         except FileNotFoundError as exc:
             self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})

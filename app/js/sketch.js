@@ -33,6 +33,10 @@ const rectDimGroup = document.getElementById("rectDimGroup");
 const propRectWidth = document.getElementById("propRectWidth");
 const propRectHeight = document.getElementById("propRectHeight");
 const btnApplyRectDim = document.getElementById("btnApplyRectDim");
+const roleGroup = document.getElementById("roleGroup");
+const propRole = document.getElementById("propRole");
+const cabinetTypeGroup = document.getElementById("cabinetTypeGroup");
+const propCabinetType = document.getElementById("propCabinetType");
 const textGroup = document.getElementById("textGroup");
 const propText = document.getElementById("propText");
 const btnApplyText = document.getElementById("btnApplyText");
@@ -61,6 +65,81 @@ function getSingleSelected() {
   return currentPage()?.elements.find((item) => item.id === onlyId) || null;
 }
 
+const CABINET_LABELS = {
+  base_doors: "Base (Doors)",
+  sink_base: "Sink Base",
+  drawer_3: "3-Drawer Bank",
+  drawer_4: "4-Drawer Bank",
+  open_shelf: "Open Shelf",
+  tall_pantry: "Tall Pantry",
+  upper_wall: "Upper Wall",
+};
+
+function drawCabinetSchematic(el) {
+  const cType = el.cabinetType || "base_doors";
+  if (el.w < 20 || el.h < 20) return;
+  ctx.save();
+  ctx.strokeStyle = "rgba(180, 83, 9, 0.35)";
+  ctx.setLineDash([4, 3]);
+  ctx.lineWidth = 1;
+  if (cType === "base_doors" || cType === "tall_pantry" || cType === "upper_wall") {
+    ctx.beginPath();
+    ctx.moveTo(el.x + el.w / 2, el.y + 4);
+    ctx.lineTo(el.x + el.w / 2, el.y + el.h - 4);
+    ctx.stroke();
+  } else if (cType === "sink_base") {
+    const ffY = el.y + Math.min(18, el.h * 0.25);
+    ctx.beginPath();
+    ctx.moveTo(el.x + 4, ffY);
+    ctx.lineTo(el.x + el.w - 4, ffY);
+    ctx.moveTo(el.x + el.w / 2, ffY);
+    ctx.lineTo(el.x + el.w / 2, el.y + el.h - 4);
+    ctx.stroke();
+  } else if (cType === "drawer_3" || cType === "drawer_4" || cType === "open_shelf") {
+    const count = cType === "drawer_4" ? 4 : 3;
+    for (let i = 1; i < count; i++) {
+      const ly = el.y + (el.h * i) / count;
+      ctx.beginPath();
+      ctx.moveTo(el.x + 4, ly);
+      ctx.lineTo(el.x + el.w - 4, ly);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+  ctx.save();
+  ctx.font = "12px -apple-system, Segoe UI, sans-serif";
+  const maxContentW = 280;
+  const paragraphs = String(el.text || "").split(/\r?\n/);
+  const lines = [];
+  for (const para of paragraphs) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let current = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const candidate = `${current} ${words[i]}`;
+      if (ctx.measureText(candidate).width <= maxContentW) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+  }
+  if (lines.length === 0) lines.push("");
+  const maxLineW = Math.max(...lines.map((l) => ctx.measureText(l).width), 80);
+  ctx.restore();
+  return {
+    lines,
+    w: Math.max(170, Math.ceil(maxLineW) + 18),
+    h: 22 + lines.length * 16 + 8,
+  };
+}
+
 function getElementBounds(el) {
   if (el.type === "line") {
     return {
@@ -79,9 +158,12 @@ function getElementBounds(el) {
     const ys = el.points.map((p) => p.y);
     return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
   }
-  const w = el.type === "note" ? 170 : Math.max(80, (el.text || "").length * 7.5);
-  const h = el.type === "note" ? 44 : 20;
-  return { minX: el.x, minY: el.y - 16, maxX: el.x + w, maxY: el.y - 16 + h };
+  if (el.type === "note") {
+    const box = getNoteLayout(el);
+    return { minX: el.x, minY: el.y - 16, maxX: el.x + box.w, maxY: el.y - 16 + box.h };
+  }
+  const w = Math.max(80, (el.text || "").length * 7.5);
+  return { minX: el.x, minY: el.y - 16, maxX: el.x + w, maxY: el.y + 4 };
 }
 
 function rectsIntersect(a, b) {
@@ -177,9 +259,8 @@ function hitTest(pt) {
         if (distToSegment(pt, el.points[j - 1], el.points[j]) <= 8) return el;
       }
     } else if (el.type === "text" || el.type === "note") {
-      const w = el.type === "note" ? 170 : Math.max(80, (el.text || "").length * 7.5);
-      const h = el.type === "note" ? 48 : 24;
-      if (pt.x >= el.x - 4 && pt.x <= el.x + w && pt.y >= el.y - 18 && pt.y <= el.y + h) return el;
+      const b = getElementBounds(el);
+      if (pt.x >= b.minX - 4 && pt.x <= b.maxX + 4 && pt.y >= b.minY - 4 && pt.y <= b.maxY + 4) return el;
     }
   }
   return null;
@@ -213,34 +294,59 @@ function drawGrid() {
 
 function drawElement(el, isSelected) {
   ctx.save();
-  const accent = isSelected ? "#b45309" : "#231f1c";
+  const role = el.role || "cabinet";
+  const accent = isSelected
+    ? "#b45309"
+    : role === "floor"
+    ? "#7c5a3c"
+    : role === "wall"
+    ? "#475569"
+    : "#231f1c";
   ctx.strokeStyle = accent;
   ctx.fillStyle = accent;
-  ctx.lineWidth = isSelected ? 2.5 : 1.75;
+  ctx.lineWidth = isSelected ? 2.5 : role !== "cabinet" ? 2.5 : 1.75;
 
   if (el.type === "line") {
+    if (role === "floor") ctx.setLineDash([8, 4]);
     ctx.beginPath();
     ctx.moveTo(el.x1, el.y1);
     ctx.lineTo(el.x2, el.y2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     const lenPx = Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
-    const label = el.dimensionLabel || formatPxToDim(lenPx, projectMeta?.units || "ft");
+    const dimText = el.dimensionLabel || formatPxToDim(lenPx, projectMeta?.units || "ft");
+    const roleTag = role === "floor" ? "[FLOOR] " : role === "wall" ? "[WALL] " : "";
+    const label = `${roleTag}${dimText}`;
     const mx = (el.x1 + el.x2) / 2;
     const my = (el.y1 + el.y2) / 2 - 8;
     ctx.font = "600 12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = "#b45309";
+    ctx.fillStyle = role === "wall" ? "#475569" : "#b45309";
     ctx.fillText(label, mx + 4, my);
   } else if (el.type === "rect") {
-    ctx.fillStyle = isSelected ? "rgba(180, 83, 9, 0.08)" : "rgba(35, 31, 28, 0.03)";
+    ctx.fillStyle = isSelected
+      ? "rgba(180, 83, 9, 0.08)"
+      : role === "wall"
+      ? "rgba(71, 85, 105, 0.12)"
+      : role === "floor"
+      ? "rgba(124, 90, 60, 0.12)"
+      : "rgba(35, 31, 28, 0.03)";
     ctx.fillRect(el.x, el.y, el.w, el.h);
     ctx.strokeRect(el.x, el.y, el.w, el.h);
 
     const wLabel = el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft");
-    const hLabel = el.heightLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
+    const hLabel = el.heightLabel || el.lengthLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
+    const roleTag = role === "floor" ? "[FLOOR] " : role === "wall" ? "[WALL] " : "";
+    if (role === "cabinet") drawCabinetSchematic(el);
     ctx.font = "600 12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = "#b45309";
-    ctx.fillText(`${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
+    ctx.fillStyle = role === "wall" ? "#475569" : "#b45309";
+    ctx.fillText(`${roleTag}${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
+    if (role === "cabinet" && el.h >= 34) {
+      const cabLabel = CABINET_LABELS[el.cabinetType || "base_doors"] || "Base (Doors)";
+      ctx.font = "600 11px -apple-system, Segoe UI, sans-serif";
+      ctx.fillStyle = "#6e655c";
+      ctx.fillText(cabLabel, el.x + 6, el.y + 32);
+    }
   } else if (el.type === "circle") {
     ctx.beginPath();
     ctx.arc(el.cx, el.cy, el.r, 0, Math.PI * 2);
@@ -259,16 +365,19 @@ function drawElement(el, isSelected) {
     ctx.font = "600 14px -apple-system, Segoe UI, sans-serif";
     ctx.fillText(el.text || "Text", el.x, el.y);
   } else if (el.type === "note") {
+    const layout = getNoteLayout(el);
     ctx.fillStyle = "#fffbeb";
     ctx.strokeStyle = isSelected ? "#b45309" : "#f59e0b";
     ctx.lineWidth = isSelected ? 2 : 1.25;
-    ctx.fillRect(el.x, el.y - 16, 170, 44);
-    ctx.strokeRect(el.x, el.y - 16, 170, 44);
+    ctx.fillRect(el.x, el.y - 16, layout.w, layout.h);
+    ctx.strokeRect(el.x, el.y - 16, layout.w, layout.h);
     ctx.fillStyle = "#231f1c";
     ctx.font = "600 11px -apple-system, Segoe UI, sans-serif";
     ctx.fillText("NOTE:", el.x + 8, el.y);
     ctx.font = "12px -apple-system, Segoe UI, sans-serif";
-    ctx.fillText((el.text || "").slice(0, 24), el.x + 8, el.y + 16);
+    layout.lines.forEach((line, idx) => {
+      ctx.fillText(line, el.x + 8, el.y + 16 + idx * 16);
+    });
   }
   ctx.restore();
 }
@@ -333,10 +442,24 @@ function syncInspector() {
     dimensionGroup.style.display = "none";
     rectDimGroup.style.display = "flex";
     propRectWidth.value = el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft");
-    propRectHeight.value = el.heightLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
+    propRectHeight.value = el.heightLabel || el.lengthLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
   } else {
     dimensionGroup.style.display = "none";
     rectDimGroup.style.display = "none";
+  }
+
+  if (el.type === "line" || el.type === "rect") {
+    roleGroup.style.display = "flex";
+    propRole.value = el.role || "cabinet";
+    if (el.type === "rect" && (el.role || "cabinet") === "cabinet") {
+      cabinetTypeGroup.style.display = "flex";
+      propCabinetType.value = el.cabinetType || "base_doors";
+    } else {
+      cabinetTypeGroup.style.display = "none";
+    }
+  } else {
+    roleGroup.style.display = "none";
+    cabinetTypeGroup.style.display = "none";
   }
 
   if (el.type === "text" || el.type === "note") {
@@ -542,7 +665,7 @@ btnApplyRectDim.addEventListener("click", () => {
   const parsedW = parseDimensionToPx(propRectWidth.value, projectMeta?.units || "ft");
   const parsedH = parseDimensionToPx(propRectHeight.value, projectMeta?.units || "ft");
   if (!parsedW || !parsedH) {
-    showNotice("Enter valid positive Width and Height like '36 in' and '24 in'.", true);
+    showNotice("Enter valid positive Width and Height like '36 in' and '34.5 in'.", true);
     return;
   }
   pushUndoSnapshot();
@@ -558,6 +681,22 @@ btnApplyText.addEventListener("click", () => {
   if (!el) return;
   pushUndoSnapshot();
   el.text = propText.value;
+  renderAll();
+});
+
+propRole.addEventListener("change", () => {
+  const el = getSingleSelected();
+  if (!el || (el.type !== "line" && el.type !== "rect")) return;
+  pushUndoSnapshot();
+  el.role = propRole.value;
+  renderAll();
+});
+
+propCabinetType.addEventListener("change", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "rect") return;
+  pushUndoSnapshot();
+  el.cabinetType = propCabinetType.value;
   renderAll();
 });
 
@@ -671,6 +810,10 @@ async function init() {
     pages = data.pages.length ? data.pages : [{ schemaVersion: 1, id: uid(), pageNumber: 1, title: "Page 1", elements: [] }];
     sketchTitle.textContent = `2D Sketch — ${projectMeta.name}`;
     jobMeta.textContent = `Job: ${projectMeta.slug} | Units: ${projectMeta.units}`;
+    const navModel3D = document.getElementById("navModel3D");
+    const btnOpen3D = document.getElementById("btnOpen3D");
+    if (navModel3D) navModel3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
+    if (btnOpen3D) btnOpen3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
     renderAll();
   } catch (err) {
     showNotice(`Could not load project (${err.message}). Make sure python server/app_server.py is running.`, true);

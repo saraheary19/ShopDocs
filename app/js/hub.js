@@ -40,6 +40,7 @@ function renderProjects() {
         <td class="mono">${escapeHtml((p.updatedAt || "").replace("T", " ").slice(0, 16))}</td>
         <td>
           <a class="btn primary" href="sketch.html?job=${encodeURIComponent(p.slug)}">Open 2D Sketch</a>
+          <a class="btn" href="model3d.html?job=${encodeURIComponent(p.slug)}">3D Model</a>
         </td>
       </tr>`
     )
