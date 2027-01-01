@@ -10,6 +10,9 @@ const sketchNotice = document.getElementById("sketchNotice");
 const toolBar = document.getElementById("toolBar");
 const btnUndo = document.getElementById("btnUndo");
 const btnRedo = document.getElementById("btnRedo");
+const btnCopy = document.getElementById("btnCopy");
+const btnPaste = document.getElementById("btnPaste");
+const btnDelete = document.getElementById("btnDelete");
 const btnSave = document.getElementById("btnSave");
 const btnClearPage = document.getElementById("btnClearPage");
 const btnClearSketch = document.getElementById("btnClearSketch");
@@ -58,6 +61,8 @@ let selectedIds = new Set();
 
 let undoStack = [];
 let redoStack = [];
+let copiedElements = [];
+let pasteOffsetCount = 0;
 
 // Pointer interaction state
 let isDrawing = false;
@@ -221,6 +226,41 @@ function uid() {
 
 function clonePages(src) {
   return JSON.parse(JSON.stringify(src));
+}
+
+function cloneElementWithNewIds(element) {
+  const clone = JSON.parse(JSON.stringify(element));
+  const replaceIds = (value) => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach(replaceIds);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(value, "id")) value.id = uid();
+    Object.values(value).forEach(replaceIds);
+  };
+  replaceIds(clone);
+  return clone;
+}
+
+function offsetElement(element, offset) {
+  if (element.type === "line") {
+    element.x1 += offset;
+    element.y1 += offset;
+    element.x2 += offset;
+    element.y2 += offset;
+  } else if (element.type === "circle") {
+    element.cx += offset;
+    element.cy += offset;
+  } else if (element.type === "pen") {
+    element.points.forEach((point) => {
+      point.x += offset;
+      point.y += offset;
+    });
+  } else {
+    element.x += offset;
+    element.y += offset;
+  }
 }
 
 function pushUndoSnapshot() {
@@ -989,14 +1029,102 @@ function deleteSelectedElements() {
   renderAll();
 }
 
+function copySelectedElements() {
+  const elements = currentPage()?.elements.filter((el) => selectedIds.has(el.id)) || [];
+  if (elements.length === 0) return;
+  copiedElements = elements.map(cloneElementWithNewIds);
+  pasteOffsetCount = 0;
+}
+
+function pasteCopiedElements() {
+  if (copiedElements.length === 0) return;
+  pushUndoSnapshot();
+  pasteOffsetCount += 1;
+  const offset = pasteOffsetCount * 16;
+  const pasted = copiedElements.map((element) => {
+    const clone = cloneElementWithNewIds(element);
+    offsetElement(clone, offset);
+    return clone;
+  });
+  currentPage().elements.push(...pasted);
+  selectedIds = new Set(pasted.map((element) => element.id));
+  renderAll();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  redoStack.push({ pages: clonePages(pages), currentPageIdx });
+  const previous = undoStack.pop();
+  pages = previous.pages;
+  currentPageIdx = Math.min(previous.currentPageIdx, pages.length - 1);
+  selectedIds.clear();
+  renderAll();
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+  undoStack.push({ pages: clonePages(pages), currentPageIdx });
+  const next = redoStack.pop();
+  pages = next.pages;
+  currentPageIdx = Math.min(next.currentPageIdx, pages.length - 1);
+  selectedIds.clear();
+  renderAll();
+}
+
+async function savePages() {
+  if (!activeSlug) return;
+  try {
+    const saved = await saveSketches(activeSlug, pages);
+    pages = saved.pages;
+    showNotice(`Saved ${pages.length} page(s) to ./jobs/${activeSlug}/sketches/`);
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+}
+
 btnDeleteSelected.addEventListener("click", deleteSelectedElements);
 btnClearSelection.addEventListener("click", () => {
   selectedIds.clear();
   renderAll();
 });
 
+btnCopy.addEventListener("click", copySelectedElements);
+btnPaste.addEventListener("click", pasteCopiedElements);
+btnDelete.addEventListener("click", deleteSelectedElements);
+
 window.addEventListener("keydown", (e) => {
-  if ((e.key === "Delete" || e.key === "Backspace") && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+  const isEditingText = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+  const modifier = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+
+  if (modifier && !isEditingText && key === "s") {
+    e.preventDefault();
+    savePages();
+    return;
+  }
+  if (modifier && !isEditingText && key === "c") {
+    e.preventDefault();
+    copySelectedElements();
+    return;
+  }
+  if (modifier && !isEditingText && key === "v") {
+    e.preventDefault();
+    pasteCopiedElements();
+    return;
+  }
+  if (modifier && !isEditingText && key === "z") {
+    e.preventDefault();
+    if (e.shiftKey) redo();
+    else undo();
+    return;
+  }
+  if (modifier && !isEditingText && key === "y") {
+    e.preventDefault();
+    redo();
+    return;
+  }
+  if ((e.key === "Delete" || e.key === "Backspace") && !isEditingText) {
+    e.preventDefault();
     deleteSelectedElements();
   }
 });
@@ -1042,36 +1170,9 @@ btnClearSketch.addEventListener("click", () => {
   renderAll();
 });
 
-btnUndo.addEventListener("click", () => {
-  if (undoStack.length === 0) return;
-  redoStack.push({ pages: clonePages(pages), currentPageIdx });
-  const prev = undoStack.pop();
-  pages = prev.pages;
-  currentPageIdx = Math.min(prev.currentPageIdx, pages.length - 1);
-  selectedIds.clear();
-  renderAll();
-});
-
-btnRedo.addEventListener("click", () => {
-  if (redoStack.length === 0) return;
-  undoStack.push({ pages: clonePages(pages), currentPageIdx });
-  const next = redoStack.pop();
-  pages = next.pages;
-  currentPageIdx = Math.min(next.currentPageIdx, pages.length - 1);
-  selectedIds.clear();
-  renderAll();
-});
-
-btnSave.addEventListener("click", async () => {
-  if (!activeSlug) return;
-  try {
-    const saved = await saveSketches(activeSlug, pages);
-    pages = saved.pages;
-    showNotice(`Saved ${pages.length} page(s) to ./jobs/${activeSlug}/sketches/`);
-  } catch (err) {
-    showNotice(err.message, true);
-  }
-});
+btnUndo.addEventListener("click", undo);
+btnRedo.addEventListener("click", redo);
+btnSave.addEventListener("click", savePages);
 
 async function saveAndOpenModel(event) {
   event.preventDefault();

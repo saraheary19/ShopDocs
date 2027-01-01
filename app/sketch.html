@@ -37,9 +37,12 @@
           <p>Draw.io-style 2D sketching: lines, circles, freehand pen, dimensions, text, notes, and multi-page saving.</p>
         </div>
         <div style="display:flex; gap:8px;">
-          <button id="btnUndo" class="btn" disabled>Undo</button>
-          <button id="btnRedo" class="btn" disabled>Redo</button>
-          <button id="btnSave" class="btn primary">Save Pages to Job</button>
+          <button id="btnUndo" class="btn" disabled title="Undo (Ctrl/Cmd+Z)">Undo</button>
+          <button id="btnRedo" class="btn" disabled title="Redo (Ctrl/Cmd+Shift+Z or Ctrl+Y)">Redo</button>
+          <button id="btnCopy" class="btn" title="Copy selected elements (Ctrl/Cmd+C)">Copy</button>
+          <button id="btnPaste" class="btn" title="Paste elements (Ctrl/Cmd+V)">Paste</button>
+          <button id="btnDelete" class="btn" title="Delete selected elements (Delete)">Delete</button>
+          <button id="btnSave" class="btn primary" title="Save (Ctrl/Cmd+S)">Save Pages to Job</button>
           <a id="btnOpen3D" class="btn" href="model3d.html">3D Model &rarr;</a>
         </div>
       </div>
