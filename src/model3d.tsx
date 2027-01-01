@@ -1,0 +1,459 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import "./model3d.css";
+
+const API_ROOT = "";
+
+async function apiGet(path) {
+  const response = await fetch(`${API_ROOT}${path}`);
+  if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+  return response.json();
+}
+
+async function apiPost(path, body) {
+  const response = await fetch(`${API_ROOT}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Request failed: ${response.status}`);
+  return data;
+}
+
+function createWoodTexture(kind = "rift-sawn-white-oak") {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 1024;
+  const context = canvas.getContext("2d");
+  context.fillStyle = kind === "hard-maple" ? "#d9b382" : "#c9b58f";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  let seed = kind === "hard-maple" ? 719 : 1937;
+  const random = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+  for (let i = 0; i < 130; i++) {
+    const x = random() * canvas.width;
+    const offset = (random() - 0.5) * (kind === "hard-maple" ? 16 : 34);
+    context.beginPath();
+    context.moveTo(x, -20);
+    context.bezierCurveTo(x + offset * 0.1, 250, x + offset, 720, x + offset * 0.25, 1044);
+    context.strokeStyle = random() > 0.5
+      ? `rgba(82,58,34,${0.035 + random() * 0.10})`
+      : `rgba(255,244,210,${0.06 + random() * 0.12})`;
+    context.lineWidth = kind === "hard-maple" ? 0.8 + random() * 3 : 1.2 + random() * 5;
+    context.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+const textures = {};
+function getTexture(kind) {
+  if (!textures[kind]) textures[kind] = createWoodTexture(kind);
+  return textures[kind];
+}
+
+function getCabinetNumber(part) {
+  const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
+    || part.name.match(/Slide_Mount_(\d+)/i)
+    || part.name.match(/Drawer_(?:Front|Box)_(\d+)/i);
+  if (!match) return null;
+  const number = Number(match[1]);
+  return part.name.match(/^Drawer_/i) ? Math.ceil(number / 3) : number;
+}
+
+function partLocation(part) {
+  const cabinetNumber = getCabinetNumber(part);
+  const name = part.name.toLowerCase();
+  const type = (part.type || "").toLowerCase();
+  let root = "Cabinets";
+  let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
+  let category = part.type || "Other";
+  if (name.includes("upper")) cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
+  else if (name.includes("base")) cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
+  else if (type === "countertop") { root = "Room"; cabinet = "Countertop"; }
+  else if (type === "toe kick" || type === "seam panel") { root = "Room"; cabinet = "Toe Kicks"; }
+  else if (type === "wall" || type === "floor") { root = "Room"; cabinet = "Room References"; }
+  if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
+  else if (type === "faceframe") category = "Faceframe";
+  else if (type === "back panel") category = "Back Panels";
+  else if (type === "brace" || type === "slide mount") category = "Braces";
+  else if (type === "cabinet carcass") category = "Carcass";
+  else if (type === "door") category = "Doors";
+  return { root, cabinet, category };
+}
+
+function buildHierarchy(parts) {
+  const roots = {};
+  for (const part of parts) {
+    const location = partLocation(part);
+    roots[location.root] ||= {};
+    roots[location.root][location.cabinet] ||= {};
+    roots[location.root][location.cabinet][location.category] ||= [];
+    roots[location.root][location.cabinet][location.category].push(part);
+  }
+  return roots;
+}
+
+function EyeIcon({ hidden }) {
+  return hidden ? (
+    <svg viewBox="0 0 24 12" aria-hidden="true">
+      <path d="M2 6 Q12 1 22 6 Q12 11 2 6" />
+      <path d="M4 9l-1 2M8 10l-.5 2M12 11v2M16 10l.5 2M20 9l1 2" />
+    </svg>
+  ) : (
+    <svg viewBox="0 0 24 16" aria-hidden="true">
+      <path d="M2 8 Q12 0 22 8 Q12 16 2 8" />
+      <circle cx="12" cy="8" r="3" />
+    </svg>
+  );
+}
+
+function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
+  const mountRef = useRef(null);
+  const stateRef = useRef({ scene: null, camera: null, renderer: null, controls: null, meshes: new Map() });
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#faf7f2");
+    const camera = new THREE.PerspectiveCamera(35, mount.clientWidth / mount.clientHeight, 0.1, 10000);
+    camera.position.set(220, 170, 220);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(mount.clientWidth, mount.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    mount.appendChild(renderer.domElement);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(0, 25, 0);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x5f4b35, 2.2));
+    const key = new THREE.DirectionalLight(0xffffff, 2.3);
+    key.position.set(180, 260, 180);
+    scene.add(key);
+    stateRef.current = { scene, camera, renderer, controls, meshes: new Map() };
+    const resize = () => {
+      camera.aspect = mount.clientWidth / mount.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(mount.clientWidth, mount.clientHeight);
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(mount);
+    let frame;
+    const animate = () => {
+      controls.update();
+      renderer.render(scene, camera);
+      frame = requestAnimationFrame(animate);
+    };
+    animate();
+    onReady?.({ fit: () => {
+      const box = new THREE.Box3();
+      for (const mesh of stateRef.current.meshes.values()) box.expandByObject(mesh);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxSize = Math.max(size.x, size.y, size.z);
+      controls.target.copy(center);
+      camera.position.copy(center).add(new THREE.Vector3(maxSize * 0.9, maxSize * 0.65, maxSize * 0.9));
+      camera.near = Math.max(0.1, maxSize / 1000);
+      camera.far = maxSize * 20;
+      camera.updateProjectionMatrix();
+      controls.update();
+    }, zoom: (factor) => {
+      const offset = camera.position.clone().sub(controls.target);
+      offset.multiplyScalar(factor);
+      camera.position.copy(controls.target).add(offset);
+      controls.update();
+    } });
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      controls.dispose();
+      renderer.dispose();
+      mount.removeChild(renderer.domElement);
+    };
+  }, []);
+
+  useEffect(() => {
+    const { scene, meshes } = stateRef.current;
+    if (!scene) return;
+    for (const [id, mesh] of meshes) {
+      scene.remove(mesh);
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+    meshes.clear();
+    for (const part of parts) {
+      const geometry = new THREE.BoxGeometry(part.width, part.height, part.length);
+      const texture = part.texture === "rift-sawn-white-oak"
+        ? getTexture("rift-sawn-white-oak")
+        : part.texture === "hard-maple" ? getTexture("hard-maple") : null;
+      const material = texture
+        ? new THREE.MeshStandardMaterial({ map: texture, color: part.color || "#ffffff", roughness: 0.78 })
+        : new THREE.MeshStandardMaterial({ color: part.color || "#e6cfa8", roughness: 0.82 });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(part.x + part.width / 2, part.y + part.height / 2, part.z + part.length / 2);
+      mesh.userData.partId = part.id;
+      mesh.visible = !hiddenIds.has(part.id);
+      scene.add(mesh);
+      meshes.set(part.id, mesh);
+    }
+  }, [parts, hiddenIds]);
+
+  useEffect(() => {
+    const { meshes } = stateRef.current;
+    for (const [id, mesh] of meshes) {
+      mesh.material.emissive?.set(id === selectedId ? "#8f5424" : "#000000");
+      mesh.material.emissiveIntensity = id === selectedId ? 0.18 : 0;
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    const mount = mountRef.current;
+    const renderer = stateRef.current.renderer;
+    if (!mount || !renderer) return;
+    const pick = (event) => {
+      const rect = mount.getBoundingClientRect();
+      const pointer = new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1
+      );
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(pointer, stateRef.current.camera);
+      const hits = raycaster.intersectObjects(Array.from(stateRef.current.meshes.values()).filter((mesh) => mesh.visible));
+      if (hits[0]) onSelect(hits[0].object.userData.partId);
+    };
+    renderer.domElement.addEventListener("click", pick);
+    return () => renderer.domElement.removeEventListener("click", pick);
+  }, [onSelect]);
+
+  return <div className="three-viewport" ref={mountRef} />;
+}
+
+function PartInspector({ part, onChange, onApply, onDelete }) {
+  const [open, setOpen] = useState(true);
+  if (!part) return null;
+  return (
+    <details className="inspector-section" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Part / Assembly Inspector</summary>
+      <div className="inspector-section-content">
+        <label>Part / Assembly Name<input value={part.name} onChange={(event) => onChange("name", event.target.value)} /></label>
+        <div className="inspector-grid">
+          {["width", "length", "height", "x", "y", "z"].map((field) => (
+            <label key={field}>{field === "length" ? "Depth / L (in)" : `${field.toUpperCase()} (in)`}
+              <input type="number" step="0.125" value={part[field]} onChange={(event) => onChange(field, Number(event.target.value))} />
+            </label>
+          ))}
+        </div>
+        <label>Material
+          <select value={part.material || "Birch Plywood"} onChange={(event) => onChange("material", event.target.value)}>
+            <option>Birch Plywood</option>
+            <option>Hard Maple</option>
+            <option>Poplar</option>
+            <option>White Oak</option>
+            <option>Rift-Sawn White Oak</option>
+          </select>
+        </label>
+        <label>Notes<textarea rows={2} value={part.notes || ""} onChange={(event) => onChange("notes", event.target.value)} /></label>
+        <div className="inspector-actions">
+          <button className="btn primary" onClick={onApply}>Apply Changes</button>
+          <button className="btn" onClick={onDelete}>Delete</button>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+function App() {
+  const [project, setProject] = useState(null);
+  const [parts, setParts] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [hiddenIds, setHiddenIds] = useState(() => new Set());
+  const [collapsed, setCollapsed] = useState(() => new Set());
+  const [notice, setNotice] = useState("");
+  const [viewportApi, setViewportApi] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const hierarchy = useMemo(() => buildHierarchy(parts), [parts]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const load = async () => {
+      try {
+        const projects = await apiGet("/api/projects");
+        const slug = params.get("job") || projects.projects?.[0]?.slug;
+        if (!slug) throw new Error("No projects found.");
+        const data = await apiGet(`/api/projects/${encodeURIComponent(slug)}`);
+        setProject(data.project);
+        setParts(data.model?.parts || []);
+        setSelectedId(data.model?.parts?.[0]?.id || null);
+      } catch (error) {
+        setNotice(error.message);
+      }
+    };
+    load();
+  }, []);
+
+  useEffect(() => {
+    const part = parts.find((item) => item.id === selectedId);
+    setDraft(part ? { ...part } : null);
+  }, [selectedId, parts]);
+
+  useEffect(() => {
+    const categoryKeys = [];
+    for (const [rootName, cabinets] of Object.entries(hierarchy)) {
+      for (const [cabinetName, categories] of Object.entries(cabinets)) {
+        for (const categoryName of Object.keys(categories)) {
+          categoryKeys.push(`category:${rootName}:${cabinetName}:${categoryName}`);
+        }
+      }
+    }
+    setCollapsed((current) => new Set([...current, ...categoryKeys]));
+  }, [hierarchy]);
+
+  const selectedPart = parts.find((item) => item.id === selectedId);
+  const updateDraft = (field, value) => setDraft((current) => ({ ...current, [field]: value }));
+  const applyDraft = () => {
+    setParts((current) => current.map((part) => part.id === draft.id ? {
+      ...draft,
+      texture: draft.material === "Hard Maple" ? "hard-maple" : draft.material === "Rift-Sawn White Oak" ? "rift-sawn-white-oak" : "",
+    } : part));
+  };
+  const save = async () => {
+    try {
+      const data = await apiPost(`/api/projects/${project.slug}/model`, { model: { schemaVersion: 1, assemblies: [], parts, dimensions: [] } });
+      setParts(data.model?.parts || parts);
+      setNotice("3D model saved.");
+    } catch (error) {
+      setNotice(error.message);
+    }
+  };
+  const generate = async () => {
+    try {
+      const data = await apiPost(`/api/projects/${project.slug}/generate-3d`, { defaultDepthIn: 24 });
+      setParts(data.model?.parts || []);
+      setSelectedId(data.model?.parts?.[0]?.id || null);
+      setNotice(`Generated ${data.model?.parts?.length || 0} 3D part(s).`);
+    } catch (error) {
+      setNotice(error.message);
+    }
+  };
+  const toggleHidden = (id) => setHiddenIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
+  const toggleFolder = (key) => setCollapsed((current) => {
+    const next = new Set(current);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const folderRows = (name, parts, level, key, showParts = true) => {
+    const isCollapsed = collapsed.has(key);
+    const allHidden = parts.every((part) => hiddenIds.has(part.id));
+    return (
+      <div className={`tree-folder level-${level}`} key={key}>
+        <div className="tree-folder-header">
+          <button className="icon-button" onClick={() => toggleFolder(key)} aria-label={isCollapsed ? "Expand" : "Collapse"}>{isCollapsed ? "▶" : "▼"}</button>
+          <button className="visibility-button" onClick={() => setHiddenIds((current) => {
+            const next = new Set(current);
+            parts.forEach((part) => allHidden ? next.delete(part.id) : next.add(part.id));
+            return next;
+          })} aria-label={allHidden ? "Show folder" : "Hide folder"}><EyeIcon hidden={allHidden} /></button>
+          <span className="folder-icon">▰</span>
+          <strong>{name}</strong>
+          <span className="tree-count">{parts.filter((part) => !hiddenIds.has(part.id)).length}/{parts.length}</span>
+        </div>
+        {!isCollapsed && showParts && parts.map((part) => (
+          <div className={`tree-part ${part.id === selectedId ? "active" : ""}`} key={part.id}>
+            <button className="visibility-button" onClick={() => toggleHidden(part.id)} aria-label={hiddenIds.has(part.id) ? "Show part" : "Hide part"}>
+              <EyeIcon hidden={hiddenIds.has(part.id)} />
+            </button>
+            <button className="part-select" onClick={() => setSelectedId(part.id)}>{part.name}</button>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">SketchUp Shop Documents — 3D Model View</div>
+        <div className="meta">{project ? `Job: ${project.slug} | Units: ${project.units}` : "Loading job..."}</div>
+      </header>
+      <div className="main-layout">
+        <nav className="sidebar">
+          <h3>Workspace</h3>
+          <ul className="nav-list">
+            <li><a href="index.html">1. Project Hub</a></li>
+            <li><a href={project ? `sketch.html?job=${encodeURIComponent(project.slug)}` : "sketch.html"}>2. 2D Sketch</a></li>
+            <li><a className="active" href="model3d.html">3. 3D Model View</a></li>
+          </ul>
+        </nav>
+        <main className="content">
+          <div className="page-header">
+            <div><h1>{project ? `3D Model — ${project.name}` : "3D Model View"}</h1><p>React + Three.js viewport with orbit, selection, hierarchy, and visibility controls.</p></div>
+            <div className="header-actions">
+              <button className="btn" onClick={generate}>Generate from 2D</button>
+              <button className="btn primary" onClick={save}>Save 3D Model</button>
+            </div>
+          </div>
+          {notice && <div className="notice">{notice}</div>}
+          <div className="three-layout">
+            <div className="three-stage">
+              <ThreeViewport parts={parts} hiddenIds={hiddenIds} selectedId={selectedId} onSelect={setSelectedId} onReady={setViewportApi} />
+              <div className="three-toolbar">
+                <button className="btn" onClick={() => viewportApi?.fit()}>Zoom Fit</button>
+                <button className="btn" onClick={() => viewportApi?.zoom(0.82)}>Zoom +</button>
+                <button className="btn" onClick={() => viewportApi?.zoom(1.22)}>Zoom -</button>
+              </div>
+            </div>
+            <aside className="panel">
+              <h2>Parts &amp; Inspector</h2>
+              <div className="part-tree">
+                {Object.entries(hierarchy).map(([rootName, cabinets]) => {
+                  const rootParts = Object.values(cabinets).flatMap((categories) => Object.values(categories).flat());
+                  const rootKey = `root:${rootName}`;
+                  return (
+                    <div className="tree-root" key={rootName}>
+                      {folderRows(rootName, rootParts, 0, rootKey, false)}
+                      {!collapsed.has(rootKey) && Object.entries(cabinets).map(([cabinetName, categories]) => {
+                        const cabinetParts = Object.values(categories).flat();
+                        const cabinetKey = `cabinet:${rootName}:${cabinetName}`;
+                        return (
+                          <div className="tree-cabinet" key={cabinetName}>
+                            {folderRows(cabinetName, cabinetParts, 1, cabinetKey, false)}
+                            {!collapsed.has(cabinetKey) && Object.entries(categories).map(([categoryName, categoryParts]) =>
+                              folderRows(categoryName, categoryParts, 2, `category:${rootName}:${cabinetName}:${categoryName}`)
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+              {selectedPart && <PartInspector part={draft || selectedPart} onChange={updateDraft} onApply={applyDraft} onDelete={() => {
+                setParts((current) => current.filter((part) => part.id !== selectedId));
+                setSelectedId(null);
+              }} />}
+            </aside>
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+createRoot(document.getElementById("model3d-root")).render(<App />);

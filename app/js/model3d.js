@@ -220,13 +220,26 @@ function buildPartFaces(p) {
     { x: x0, y: y0, z: z1 }, { x: x1, y: y0, z: z1 }, { x: x1, y: y1, z: z1 }, { x: x0, y: y1, z: z1 },
   ];
   return [
-    { part: p, verts: [v[4], v[5], v[6], v[7]], shade: 1.0 },   // Front
-    { part: p, verts: [v[1], v[0], v[3], v[2]], shade: 0.78 },  // Back
-    { part: p, verts: [v[3], v[2], v[6], v[7]], shade: 1.08 },  // Top
-    { part: p, verts: [v[0], v[1], v[5], v[4]], shade: 0.68 },  // Bottom
-    { part: p, verts: [v[1], v[5], v[6], v[2]], shade: 0.9 },   // Right
-    { part: p, verts: [v[0], v[4], v[7], v[3]], shade: 0.84 },  // Left
+    { part: p, verts: [v[4], v[5], v[6], v[7]], normal: { x: 0, y: 0, z: 1 }, shade: 1.0 },   // Front
+    { part: p, verts: [v[1], v[0], v[3], v[2]], normal: { x: 0, y: 0, z: -1 }, shade: 0.78 }, // Back
+    { part: p, verts: [v[3], v[2], v[6], v[7]], normal: { x: 0, y: 1, z: 0 }, shade: 1.08 }, // Top
+    { part: p, verts: [v[0], v[1], v[5], v[4]], normal: { x: 0, y: -1, z: 0 }, shade: 0.68 }, // Bottom
+    { part: p, verts: [v[1], v[5], v[6], v[2]], normal: { x: 1, y: 0, z: 0 }, shade: 0.9 }, // Right
+    { part: p, verts: [v[0], v[4], v[7], v[3]], normal: { x: -1, y: 0, z: 0 }, shade: 0.84 }, // Left
   ];
+}
+
+function isFaceVisible(face) {
+  const viewDirection = {
+    x: Math.sin(camYaw) * Math.cos(camPitch),
+    y: Math.sin(camPitch),
+    z: Math.cos(camYaw) * Math.cos(camPitch),
+  };
+  return (
+    face.normal.x * viewDirection.x +
+    face.normal.y * viewDirection.y +
+    face.normal.z * viewDirection.z
+  ) > 0;
 }
 
 function renderScene() {
@@ -239,6 +252,7 @@ function renderScene() {
   for (const p of model.parts) {
     if (hiddenPartIds.has(p.id)) continue;
     for (const face of buildPartFaces(p)) {
+      if (!isFaceVisible(face)) continue;
       const pts = face.verts.map((vt) => projectPoint(vt, center));
       const avgDepth = pts.reduce((sum, pt) => sum + pt.depth, 0) / pts.length;
       allFaces.push({ part: p, pts, avgDepth, shade: face.shade });
