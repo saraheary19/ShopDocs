@@ -718,11 +718,17 @@ function renderAll() {
 }
 
 // Tool selection
-toolBar.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-tool]");
+function setActiveTool(tool) {
+  const btn = toolBar.querySelector(`[data-tool="${tool}"]`);
   if (!btn) return;
   activeTool = btn.dataset.tool;
   toolBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
+  renderAll();
+}
+
+toolBar.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-tool]");
+  if (btn) setActiveTool(btn.dataset.tool);
 });
 
 chkSnap.addEventListener("change", () => {
@@ -1096,6 +1102,40 @@ window.addEventListener("keydown", (e) => {
   const isEditingText = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
   const modifier = e.ctrlKey || e.metaKey;
   const key = e.key.toLowerCase();
+
+  if (isEditingText) return;
+
+  if (!modifier && e.key === "Escape") {
+    e.preventDefault();
+    isDrawing = false;
+    isMarquee = false;
+    dragStart = null;
+    dragLast = null;
+    marqueeRect = null;
+    draftElement = null;
+    activeSnapGuide = null;
+    selectedIds.clear();
+    renderAll();
+    return;
+  }
+
+  if (!modifier) {
+    const toolShortcuts = {
+      v: "select",
+      l: "line",
+      r: "rect",
+      c: "circle",
+      p: "pen",
+      t: "text",
+      n: "note",
+      e: "erase",
+    };
+    if (toolShortcuts[key]) {
+      e.preventDefault();
+      setActiveTool(toolShortcuts[key]);
+      return;
+    }
+  }
 
   if (modifier && !isEditingText && key === "s") {
     e.preventDefault();
