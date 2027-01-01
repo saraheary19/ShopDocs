@@ -17,6 +17,9 @@ const btnAddPage = document.getElementById("btnAddPage");
 const btnRenamePage = document.getElementById("btnRenamePage");
 const pageTitleInput = document.getElementById("pageTitleInput");
 const pageTabs = document.getElementById("pageTabs");
+const chkSnap = document.getElementById("chkSnap");
+const chkEqualLength = document.getElementById("chkEqualLength");
+const snapStatus = document.getElementById("snapStatus");
 
 const noSelectionMsg = document.getElementById("noSelectionMsg");
 const multiSelectionMsg = document.getElementById("multiSelectionMsg");
@@ -37,6 +40,11 @@ const roleGroup = document.getElementById("roleGroup");
 const propRole = document.getElementById("propRole");
 const cabinetTypeGroup = document.getElementById("cabinetTypeGroup");
 const propCabinetType = document.getElementById("propCabinetType");
+const cabinetRunGroup = document.getElementById("cabinetRunGroup");
+const propCabinetCount = document.getElementById("propCabinetCount");
+const btnDivideCabinetRun = document.getElementById("btnDivideCabinetRun");
+const cabinetSectionList = document.getElementById("cabinetSectionList");
+const btnApplyCabinetRun = document.getElementById("btnApplyCabinetRun");
 const textGroup = document.getElementById("textGroup");
 const propText = document.getElementById("propText");
 const btnApplyText = document.getElementById("btnApplyText");
@@ -58,6 +66,12 @@ let marqueeRect = null;
 let dragStart = null;
 let dragLast = null;
 let draftElement = null;
+let activeSnapGuide = null;
+
+const GRID_SNAP_PX = 5;
+const POINT_SNAP_PX = 12;
+const ANGLE_SNAP_DEG = 15;
+const EQUAL_LENGTH_SNAP_PX = 12;
 
 function getSingleSelected() {
   if (selectedIds.size !== 1) return null;
@@ -75,36 +89,66 @@ const CABINET_LABELS = {
   upper_wall: "Upper Wall",
 };
 
+function getCabinetSections(el) {
+  if (Array.isArray(el.cabinetSections) && el.cabinetSections.length > 0) return el.cabinetSections;
+  return [{
+    id: uid(),
+    widthRatio: 1,
+    widthLabel: el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft"),
+    cabinetType: el.cabinetType || "base_doors",
+  }];
+}
+
+function getCabinetSectionOptions(selected) {
+  return Object.entries(CABINET_LABELS)
+    .map(([value, label]) => `<option value="${value}" ${value === selected ? "selected" : ""}>${label}</option>`)
+    .join("");
+}
+
 function drawCabinetSchematic(el) {
-  const cType = el.cabinetType || "base_doors";
   if (el.w < 20 || el.h < 20) return;
   ctx.save();
   ctx.strokeStyle = "rgba(180, 83, 9, 0.35)";
   ctx.setLineDash([4, 3]);
   ctx.lineWidth = 1;
-  if (cType === "base_doors" || cType === "tall_pantry" || cType === "upper_wall") {
-    ctx.beginPath();
-    ctx.moveTo(el.x + el.w / 2, el.y + 4);
-    ctx.lineTo(el.x + el.w / 2, el.y + el.h - 4);
-    ctx.stroke();
-  } else if (cType === "sink_base") {
-    const ffY = el.y + Math.min(18, el.h * 0.25);
-    ctx.beginPath();
-    ctx.moveTo(el.x + 4, ffY);
-    ctx.lineTo(el.x + el.w - 4, ffY);
-    ctx.moveTo(el.x + el.w / 2, ffY);
-    ctx.lineTo(el.x + el.w / 2, el.y + el.h - 4);
-    ctx.stroke();
-  } else if (cType === "drawer_3" || cType === "drawer_4" || cType === "open_shelf") {
-    const count = cType === "drawer_4" ? 4 : 3;
-    for (let i = 1; i < count; i++) {
-      const ly = el.y + (el.h * i) / count;
+
+  const sections = getCabinetSections(el);
+  let sectionX = el.x;
+  sections.forEach((section, sectionIdx) => {
+    const sectionW = el.w * Math.max(0, Number(section.widthRatio) || 0);
+    const cType = section.cabinetType || "base_doors";
+    if (sectionIdx > 0) {
       ctx.beginPath();
-      ctx.moveTo(el.x + 4, ly);
-      ctx.lineTo(el.x + el.w - 4, ly);
+      ctx.moveTo(sectionX, el.y + 4);
+      ctx.lineTo(sectionX, el.y + el.h - 4);
       ctx.stroke();
     }
-  }
+
+    if (cType === "base_doors" || cType === "tall_pantry" || cType === "upper_wall") {
+      ctx.beginPath();
+      ctx.moveTo(sectionX + sectionW / 2, el.y + 4);
+      ctx.lineTo(sectionX + sectionW / 2, el.y + el.h - 4);
+      ctx.stroke();
+    } else if (cType === "sink_base") {
+      const ffY = el.y + Math.min(18, el.h * 0.25);
+      ctx.beginPath();
+      ctx.moveTo(sectionX + 4, ffY);
+      ctx.lineTo(sectionX + sectionW - 4, ffY);
+      ctx.moveTo(sectionX + sectionW / 2, ffY);
+      ctx.lineTo(sectionX + sectionW / 2, el.y + el.h - 4);
+      ctx.stroke();
+    } else if (cType === "drawer_3" || cType === "drawer_4" || cType === "open_shelf") {
+      const count = cType === "drawer_4" ? 4 : 3;
+      for (let i = 1; i < count; i++) {
+        const ly = el.y + (el.h * i) / count;
+        ctx.beginPath();
+        ctx.moveTo(sectionX + 4, ly);
+        ctx.lineTo(sectionX + sectionW - 4, ly);
+        ctx.stroke();
+      }
+    }
+    sectionX += sectionW;
+  });
   ctx.restore();
 }
 function getNoteLayout(el) {
@@ -234,6 +278,108 @@ function getCanvasPoint(evt) {
   };
 }
 
+function getLineLength(el) {
+  return Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
+}
+
+function getSnapAnchors() {
+  const anchors = [];
+  for (const el of currentPage()?.elements || []) {
+    if (el.type === "line") {
+      anchors.push({ x: el.x1, y: el.y1, label: "endpoint" });
+      anchors.push({ x: el.x2, y: el.y2, label: "endpoint" });
+      anchors.push({ x: (el.x1 + el.x2) / 2, y: (el.y1 + el.y2) / 2, label: "midpoint" });
+    } else if (el.type === "rect") {
+      anchors.push({ x: el.x, y: el.y, label: "corner" });
+      anchors.push({ x: el.x + el.w, y: el.y, label: "corner" });
+      anchors.push({ x: el.x, y: el.y + el.h, label: "corner" });
+      anchors.push({ x: el.x + el.w, y: el.y + el.h, label: "corner" });
+      anchors.push({ x: el.x + el.w / 2, y: el.y + el.h / 2, label: "center" });
+    } else if (el.type === "circle") {
+      anchors.push({ x: el.cx, y: el.cy, label: "center" });
+    }
+  }
+  return anchors;
+}
+
+function findNearestAnchor(pt) {
+  let nearest = null;
+  let nearestDist = POINT_SNAP_PX;
+  for (const anchor of getSnapAnchors()) {
+    const d = Math.hypot(pt.x - anchor.x, pt.y - anchor.y);
+    if (d < nearestDist) {
+      nearest = anchor;
+      nearestDist = d;
+    }
+  }
+  return nearest;
+}
+
+function snapPoint(pt, origin = null) {
+  activeSnapGuide = null;
+  if (!chkSnap.checked) return pt;
+
+  const anchor = findNearestAnchor(pt);
+  if (anchor) {
+    activeSnapGuide = { kind: "point", label: anchor.label, point: anchor };
+    return { x: anchor.x, y: anchor.y };
+  }
+
+  const snapped = {
+    x: Math.round(pt.x / GRID_SNAP_PX) * GRID_SNAP_PX,
+    y: Math.round(pt.y / GRID_SNAP_PX) * GRID_SNAP_PX,
+  };
+
+  if (!origin) {
+    activeSnapGuide = { kind: "grid", label: "grid", point: snapped };
+    return snapped;
+  }
+
+  const dx = snapped.x - origin.x;
+  const dy = snapped.y - origin.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 4) return snapped;
+
+  let angle = Math.atan2(dy, dx);
+  const snapStep = (ANGLE_SNAP_DEG * Math.PI) / 180;
+  const snappedAngle = Math.round(angle / snapStep) * snapStep;
+  const angleDelta = Math.abs(angle - snappedAngle) * 180 / Math.PI;
+  let finalPoint = snapped;
+  if (angleDelta <= ANGLE_SNAP_DEG / 2) {
+    finalPoint = {
+      x: origin.x + Math.cos(snappedAngle) * length,
+      y: origin.y + Math.sin(snappedAngle) * length,
+    };
+    activeSnapGuide = { kind: "angle", label: `${Math.round(snappedAngle * 180 / Math.PI)}°`, point: finalPoint };
+  }
+
+  if (chkEqualLength.checked) {
+    const candidateLength = Math.hypot(finalPoint.x - origin.x, finalPoint.y - origin.y);
+    let best = null;
+    let bestDelta = EQUAL_LENGTH_SNAP_PX;
+    for (const el of currentPage()?.elements || []) {
+      if (el.type !== "line") continue;
+      const existingLength = getLineLength(el);
+      const delta = Math.abs(candidateLength - existingLength);
+      if (delta < bestDelta) {
+        best = el;
+        bestDelta = delta;
+      }
+    }
+    if (best) {
+      const ux = (finalPoint.x - origin.x) / candidateLength;
+      const uy = (finalPoint.y - origin.y) / candidateLength;
+      finalPoint = {
+        x: origin.x + ux * getLineLength(best),
+        y: origin.y + uy * getLineLength(best),
+      };
+      activeSnapGuide = { kind: "equal", label: "equal length", point: finalPoint, element: best };
+    }
+  }
+
+  return finalPoint;
+}
+
 function distToSegment(p, a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -283,6 +429,14 @@ function moveElement(el, dx, dy) {
 
 function drawGrid() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#f5f1eb";
+  ctx.lineWidth = 1;
+  for (let x = 0; x <= canvas.width; x += GRID_SNAP_PX) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y <= canvas.height; y += GRID_SNAP_PX) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
   ctx.strokeStyle = "#ede6da";
   ctx.lineWidth = 1;
   for (let x = 0; x <= canvas.width; x += 20) {
@@ -291,6 +445,31 @@ function drawGrid() {
   for (let y = 0; y <= canvas.height; y += 20) {
     ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
   }
+}
+
+function drawSnapGuides() {
+  if (!activeSnapGuide) return;
+  const guide = activeSnapGuide;
+  ctx.save();
+  ctx.strokeStyle = guide.kind === "equal" ? "#15803d" : "#2563eb";
+  ctx.fillStyle = guide.kind === "equal" ? "#15803d" : "#2563eb";
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash(guide.kind === "equal" ? [5, 3] : []);
+
+  if (guide.element) {
+    ctx.beginPath();
+    ctx.moveTo(guide.element.x1, guide.element.y1);
+    ctx.lineTo(guide.element.x2, guide.element.y2);
+    ctx.stroke();
+  }
+
+  const p = guide.point;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = "600 11px ui-monospace, Consolas, monospace";
+  ctx.fillText(guide.kind === "equal" ? "= same length" : guide.label, p.x + 8, p.y - 8);
+  ctx.restore();
 }
 
 function drawElement(el, isSelected) {
@@ -318,7 +497,8 @@ function drawElement(el, isSelected) {
     const lenPx = Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
     const dimText = el.dimensionLabel || formatPxToDim(lenPx, projectMeta?.units || "ft");
     const roleTag = role === "floor" ? "[FLOOR] " : role === "wall" ? "[WALL] " : "";
-    const label = `${roleTag}${dimText}`;
+    const equalTag = el.equalLengthOfId ? "= " : "";
+    const label = `${equalTag}${roleTag}${dimText}`;
     const mx = (el.x1 + el.x2) / 2;
     const my = (el.y1 + el.y2) / 2 - 8;
     ctx.font = "600 12px ui-monospace, Consolas, monospace";
@@ -391,6 +571,7 @@ function renderCanvas() {
     drawElement(el, selectedIds.has(el.id));
   }
   if (draftElement) drawElement(draftElement, true);
+  drawSnapGuides();
   if (isMarquee && marqueeRect) {
     ctx.save();
     ctx.strokeStyle = "#b45309";
@@ -455,12 +636,30 @@ function syncInspector() {
     if (el.type === "rect" && (el.role || "cabinet") === "cabinet") {
       cabinetTypeGroup.style.display = "flex";
       propCabinetType.value = el.cabinetType || "base_doors";
+      cabinetRunGroup.style.display = "flex";
+      const sections = getCabinetSections(el);
+      propCabinetCount.value = String(sections.length);
+      cabinetSectionList.innerHTML = sections
+        .map((section, idx) => `
+          <div data-cabinet-section="${idx}" style="display:grid; grid-template-columns:44px minmax(0,1fr) minmax(0,1.35fr); gap:6px; align-items:center;">
+            <span class="badge">${idx + 1}</span>
+            <input class="input-wire mono section-width" type="text"
+              value="${section.widthLabel || formatPxToDim(el.w * section.widthRatio, projectMeta?.units || "ft")}"
+              aria-label="Cabinet ${idx + 1} width" />
+            <select class="input-wire section-type" aria-label="Cabinet ${idx + 1} type">
+              ${getCabinetSectionOptions(section.cabinetType || "base_doors")}
+            </select>
+          </div>
+        `)
+        .join("");
     } else {
       cabinetTypeGroup.style.display = "none";
+      cabinetRunGroup.style.display = "none";
     }
   } else {
     roleGroup.style.display = "none";
     cabinetTypeGroup.style.display = "none";
+    cabinetRunGroup.style.display = "none";
   }
 
   if (el.type === "text" || el.type === "note") {
@@ -486,9 +685,21 @@ toolBar.addEventListener("click", (e) => {
   toolBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b === btn));
 });
 
+chkSnap.addEventListener("change", () => {
+  snapStatus.textContent = chkSnap.checked ? "Snap: grid + points" : "Snap: off";
+  renderCanvas();
+});
+
+chkEqualLength.addEventListener("change", () => {
+  snapStatus.textContent = chkSnap.checked
+    ? `Snap: grid + points${chkEqualLength.checked ? " + equal" : ""}`
+    : "Snap: off";
+  renderCanvas();
+});
+
 // Canvas interactions
 canvas.addEventListener("mousedown", (e) => {
-  const pt = getCanvasPoint(e);
+  let pt = getCanvasPoint(e);
   if (activeTool === "select") {
     const hit = hitTest(pt);
     if (hit) {
@@ -542,6 +753,7 @@ canvas.addEventListener("mousedown", (e) => {
 
   pushUndoSnapshot();
   isDrawing = true;
+  pt = snapPoint(pt);
   dragStart = pt;
   if (activeTool === "line") {
     draftElement = { id: uid(), type: "line", x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
@@ -556,7 +768,7 @@ canvas.addEventListener("mousedown", (e) => {
 
 canvas.addEventListener("mousemove", (e) => {
   if (!isDrawing) return;
-  const pt = getCanvasPoint(e);
+  let pt = getCanvasPoint(e);
 
   if (activeTool === "select" && isMarquee && dragStart) {
     marqueeRect = {
@@ -582,18 +794,25 @@ canvas.addEventListener("mousemove", (e) => {
 
   if (!draftElement) return;
   if (draftElement.type === "line") {
+    pt = snapPoint(pt, dragStart);
     draftElement.x2 = pt.x;
     draftElement.y2 = pt.y;
   } else if (draftElement.type === "rect") {
+    pt = snapPoint(pt);
     draftElement.x = Math.min(dragStart.x, pt.x);
     draftElement.y = Math.min(dragStart.y, pt.y);
     draftElement.w = Math.abs(pt.x - dragStart.x);
     draftElement.h = Math.abs(pt.y - dragStart.y);
   } else if (draftElement.type === "circle") {
+    pt = snapPoint(pt);
     draftElement.r = Math.max(5, Math.hypot(pt.x - dragStart.x, pt.y - dragStart.y));
   } else if (draftElement.type === "pen") {
+    pt = snapPoint(pt);
     draftElement.points.push(pt);
   }
+  snapStatus.textContent = activeSnapGuide
+    ? `Snap: ${activeSnapGuide.kind === "equal" ? "equal length" : activeSnapGuide.label}`
+    : chkSnap.checked ? "Snap: grid + points" : "Snap: off";
   renderCanvas();
 });
 
@@ -621,6 +840,9 @@ window.addEventListener("mouseup", () => {
   }
 
   if (draftElement) {
+    if (draftElement.type === "line" && activeSnapGuide?.kind === "equal") {
+      draftElement.equalLengthOfId = activeSnapGuide.element.id;
+    }
     const valid =
       (draftElement.type === "line" && Math.hypot(draftElement.x2 - draftElement.x1, draftElement.y2 - draftElement.y1) > 4) ||
       (draftElement.type === "rect" && draftElement.w > 4 && draftElement.h > 4) ||
@@ -634,6 +856,8 @@ window.addEventListener("mouseup", () => {
       undoStack.pop();
     }
     draftElement = null;
+    activeSnapGuide = null;
+    snapStatus.textContent = chkSnap.checked ? "Snap: grid + points" : "Snap: off";
     renderAll();
   }
 });
@@ -698,6 +922,62 @@ propCabinetType.addEventListener("change", () => {
   if (!el || el.type !== "rect") return;
   pushUndoSnapshot();
   el.cabinetType = propCabinetType.value;
+  renderAll();
+});
+
+btnDivideCabinetRun.addEventListener("click", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "rect") return;
+  const count = Math.max(1, Math.min(20, parseInt(propCabinetCount.value, 10) || 1));
+  propCabinetCount.value = String(count);
+  const existing = getCabinetSections(el);
+  const ratio = 1 / count;
+  cabinetSectionList.innerHTML = Array.from({ length: count }, (_, idx) => {
+    const section = existing[idx] || existing[existing.length - 1] || {};
+    const width = formatPxToDim(el.w * ratio, projectMeta?.units || "ft");
+    return `
+      <div data-cabinet-section="${idx}" style="display:grid; grid-template-columns:44px minmax(0,1fr) minmax(0,1.35fr); gap:6px; align-items:center;">
+        <span class="badge">${idx + 1}</span>
+        <input class="input-wire mono section-width" type="text" value="${width}"
+          aria-label="Cabinet ${idx + 1} width" />
+        <select class="input-wire section-type" aria-label="Cabinet ${idx + 1} type">
+          ${getCabinetSectionOptions(section.cabinetType || el.cabinetType || "base_doors")}
+        </select>
+      </div>
+    `;
+  }).join("");
+});
+
+btnApplyCabinetRun.addEventListener("click", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "rect") return;
+  const rows = [...cabinetSectionList.querySelectorAll("[data-cabinet-section]")];
+  if (rows.length === 0) return;
+
+  const sections = rows.map((row) => ({
+    id: uid(),
+    widthLabel: row.querySelector(".section-width").value.trim(),
+    cabinetType: row.querySelector(".section-type").value,
+  }));
+  const parsedWidths = sections.map((section) => parseDimensionToPx(section.widthLabel, projectMeta?.units || "ft"));
+  if (parsedWidths.some((width) => !width)) {
+    showNotice("Enter a valid positive width for every cabinet section.", true);
+    return;
+  }
+
+  const totalPx = parsedWidths.reduce((sum, width) => sum + width.px, 0);
+  if (Math.abs(totalPx - el.w) > 2) {
+    showNotice(`Cabinet section widths must add up to the full run (${formatPxToDim(el.w, projectMeta?.units || "ft")}).`, true);
+    return;
+  }
+
+  pushUndoSnapshot();
+  el.cabinetSections = sections.map((section, idx) => ({
+    ...section,
+    widthRatio: parsedWidths[idx].px / el.w,
+  }));
+  el.cabinetType = el.cabinetSections[0].cabinetType;
+  propCabinetCount.value = String(el.cabinetSections.length);
   renderAll();
 });
 
@@ -793,6 +1073,19 @@ btnSave.addEventListener("click", async () => {
   }
 });
 
+async function saveAndOpenModel(event) {
+  event.preventDefault();
+  const destination = event.currentTarget.href;
+  if (!activeSlug) return;
+  try {
+    const saved = await saveSketches(activeSlug, pages);
+    pages = saved.pages;
+    window.location.href = destination;
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+}
+
 async function init() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -813,8 +1106,14 @@ async function init() {
     jobMeta.textContent = `Job: ${projectMeta.slug} | Units: ${projectMeta.units}`;
     const navModel3D = document.getElementById("navModel3D");
     const btnOpen3D = document.getElementById("btnOpen3D");
-    if (navModel3D) navModel3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
-    if (btnOpen3D) btnOpen3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
+    if (navModel3D) {
+      navModel3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
+      navModel3D.addEventListener("click", saveAndOpenModel);
+    }
+    if (btnOpen3D) {
+      btnOpen3D.href = `model3d.html?job=${encodeURIComponent(activeSlug)}`;
+      btnOpen3D.addEventListener("click", saveAndOpenModel);
+    }
     renderAll();
   } catch (err) {
     showNotice(`Could not load project (${err.message}). Make sure python server/app_server.py is running.`, true);

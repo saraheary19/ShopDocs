@@ -56,6 +56,13 @@
         <button class="btn" data-tool="note">Add Note</button>
         <button class="btn" data-tool="erase">Erase</button>
         <span style="margin-left:auto; display:flex; gap:6px; align-items:center;">
+          <label class="badge" style="display:flex; gap:4px; align-items:center; cursor:pointer;">
+            <input id="chkSnap" type="checkbox" checked /> Snap
+          </label>
+          <label class="badge" style="display:flex; gap:4px; align-items:center; cursor:pointer;">
+            <input id="chkEqualLength" type="checkbox" checked /> Equal Length
+          </label>
+          <span class="badge mono" id="snapStatus">Snap: grid + points</span>
           <span class="badge mono" id="scaleBadge">Scale: 20 px = 1 ft</span>
           <button id="btnClearPage" class="btn">Clear Page</button>
           <button id="btnClearSketch" class="btn">Clear Sketch</button>
@@ -124,6 +131,19 @@
                 <option value="tall_pantry">Tall Pantry Cabinet</option>
                 <option value="upper_wall">Upper Wall Cabinet (12" D)</option>
               </select>
+            </div>
+
+            <div id="cabinetRunGroup" class="field" style="display:none;">
+              <label>Cabinet Run Layout</label>
+              <div style="display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:6px; margin-bottom:6px;">
+                <input id="propCabinetCount" class="input-wire mono" type="number" min="1" max="20" step="1" value="1" />
+                <button id="btnDivideCabinetRun" class="btn" type="button">Divide Run</button>
+              </div>
+              <div id="cabinetSectionList" style="display:flex; flex-direction:column; gap:6px;"></div>
+              <button id="btnApplyCabinetRun" class="btn primary" type="button" style="margin-top:6px;">Apply Cabinet Layout</button>
+              <small style="color:#6b7280; margin-top:4px;">
+                Divide a cabinet block into any number of unequal cabinets. Widths are entered in the project's units.
+              </small>
             </div>
 
             <div id="textGroup" class="field">

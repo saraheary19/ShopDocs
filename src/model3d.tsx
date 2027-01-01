@@ -282,6 +282,7 @@ function App() {
   const [hiddenIds, setHiddenIds] = useState(() => new Set());
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [notice, setNotice] = useState("");
+  const [dirty, setDirty] = useState(false);
   const [viewportApi, setViewportApi] = useState(null);
   const [draft, setDraft] = useState(null);
   const hierarchy = useMemo(() => buildHierarchy(parts), [parts]);
@@ -328,21 +329,25 @@ function App() {
       ...draft,
       texture: draft.material === "Hard Maple" ? "hard-maple" : draft.material === "Rift-Sawn White Oak" ? "rift-sawn-white-oak" : "",
     } : part));
+    setDirty(true);
   };
   const save = async () => {
     try {
       const data = await apiPost(`/api/projects/${project.slug}/model`, { model: { schemaVersion: 1, assemblies: [], parts, dimensions: [] } });
       setParts(data.model?.parts || parts);
+      setDirty(false);
       setNotice("3D model saved.");
     } catch (error) {
       setNotice(error.message);
     }
   };
   const generate = async () => {
+    if (dirty && !window.confirm("Generate from 2D and discard your unsaved 3D edits?")) return;
     try {
       const data = await apiPost(`/api/projects/${project.slug}/generate-3d`, { defaultDepthIn: 24 });
       setParts(data.model?.parts || []);
       setSelectedId(data.model?.parts?.[0]?.id || null);
+      setDirty(false);
       setNotice(`Generated ${data.model?.parts?.length || 0} 3D part(s).`);
     } catch (error) {
       setNotice(error.message);
@@ -447,6 +452,7 @@ function App() {
               {selectedPart && <PartInspector part={draft || selectedPart} onChange={updateDraft} onApply={applyDraft} onDelete={() => {
                 setParts((current) => current.filter((part) => part.id !== selectedId));
                 setSelectedId(null);
+                setDirty(true);
               }} />}
             </aside>
           </div>

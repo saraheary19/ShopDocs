@@ -125,10 +125,14 @@ class TestProjectStore(unittest.TestCase):
         )
         generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
         parts = generated["model"]["parts"]
-        self.assertEqual(len(parts), 1)
-        self.assertEqual(parts[0]["width"], 36.0)
-        self.assertEqual(parts[0]["height"], 30.0)
-        self.assertEqual(parts[0]["length"], 24.0)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(part["width"] > 0 for part in parts))
+        self.assertTrue(any(part["type"] == "Toe Kick" for part in parts))
+        self.assertTrue(any(part["type"] == "Faceframe" for part in parts))
+        self.assertTrue(any(part["type"] == "Countertop" for part in parts))
+        cabinet_parts = [part for part in parts if part["type"] == "Cabinet Carcass"]
+        self.assertTrue(cabinet_parts)
+        self.assertEqual(cabinet_parts[0]["length"], 24.0)
 
         # Reject invalid 3D height <= 0
         with self.assertRaises(ValidationError):
@@ -155,7 +159,95 @@ class TestProjectStore(unittest.TestCase):
         types = [p["type"] for p in generated["model"]["parts"]]
         self.assertIn("Floor", types)
         self.assertIn("Wall", types)
-        self.assertIn("Cabinet Box", types)
+        self.assertIn("Cabinet Carcass", types)
+        self.assertIn("Faceframe", types)
+        self.assertIn("Countertop", types)
+
+    def test_generate_3d_expands_unequal_cabinet_run_sections(self) -> None:
+        created = self.store.create_project("Cabinet Run", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Base Run",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 120,
+                    "h": 57.5,
+                    "role": "cabinet",
+                    "cabinetSections": [
+                        {"widthRatio": 0.25, "cabinetType": "base_doors"},
+                        {"widthRatio": 0.75, "cabinetType": "drawer_3"},
+                    ],
+                }],
+            }],
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        toe_kicks = [
+            part for part in generated["model"]["parts"]
+            if part["type"] == "Toe Kick"
+        ]
+        self.assertEqual(len(toe_kicks), 2)
+        self.assertEqual([part["width"] for part in toe_kicks], [18.0, 54.0])
+
+    def test_generate_3d_preserves_manual_parts_and_part_customizations(self) -> None:
+        created = self.store.create_project("Preserve 3D Edits", units="in")
+        slug = created["project"]["slug"]
+
+        saved = self.store.save_sketches(
+            slug,
+            [{"title": "Page 1", "elements": [{"type": "rect", "x": 20, "y": 20, "w": 60, "h": 57.5}]}],
+        )
+        source_id = saved["pages"][0]["elements"][0]["id"]
+        self.store.save_model(
+            slug,
+            {
+                "parts": [
+                    {
+                        "id": "generated-custom",
+                        "sourceElementId": source_id,
+                        "name": "My Cabinet",
+                        "type": "Cabinet Box",
+                        "x": 12,
+                        "y": 0,
+                        "z": 0,
+                        "width": 36,
+                        "length": 24,
+                        "height": 30,
+                        "material": "Hard Maple",
+                        "color": "#123456",
+                        "notes": "Keep this",
+                    },
+                    {
+                        "id": "manual-part",
+                        "name": "Manual Part",
+                        "type": "Cabinet Box",
+                        "x": 100,
+                        "y": 0,
+                        "z": 0,
+                        "width": 12,
+                        "length": 12,
+                        "height": 12,
+                        "material": "Birch Plywood",
+                    },
+                ]
+            },
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        parts = generated["model"]["parts"]
+        generated_cabinet = next(part for part in parts if part.get("sourceElementId") == source_id)
+        manual_part = next(part for part in parts if part["id"] == "manual-part")
+
+        self.assertEqual(generated_cabinet["id"], "generated-custom")
+        self.assertEqual(generated_cabinet["name"], "My Cabinet")
+        self.assertEqual(generated_cabinet["material"], "Hard Maple")
+        self.assertEqual(generated_cabinet["notes"], "Keep this")
+        self.assertEqual(generated_cabinet["width"], 36)
+        self.assertEqual(manual_part["name"], "Manual Part")
 
 
 if __name__ == "__main__":

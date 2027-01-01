@@ -39,6 +39,185 @@ class ProjectStore:
             raise ValidationError(f"Invalid project slug: {slug!r}")
         return self.jobs_root / slug
 
+    def _cabinet_parts(
+        self,
+        *,
+        source_element_id: str,
+        page_title: str,
+        cabinet_number: int,
+        cabinet_type: str,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        depth: float,
+    ) -> list[dict[str, Any]]:
+        """Build a cabinet assembly using the standards in Cabinet.md."""
+        prefix = f"Cabinet_{cabinet_number:02d}"
+        is_base = cabinet_type in {"base_doors", "sink_base", "drawer_3", "drawer_4", "open_shelf"}
+        is_upper = cabinet_type in {"upper_wall", "tall_pantry"}
+        assembly_height = 30.0 if is_base else height
+        assembly_depth = 24.0 if is_base else (12.0 if cabinet_type == "upper_wall" else depth)
+        panel_thickness = 0.75
+        interior_width = width - (panel_thickness * 2)
+        parts: list[dict[str, Any]] = []
+
+        def add_part(name: str, part_type: str, px: float, py: float, pz: float,
+                     pw: float, ph: float, pl: float, material: str, color: str,
+                     notes: str) -> None:
+            parts.append({
+                "id": str(uuid.uuid4()),
+                "sourceElementId": source_element_id,
+                "name": name,
+                "type": part_type,
+                "x": round(px, 3),
+                "y": round(py, 3),
+                "z": round(pz, 3),
+                "width": round(pw, 3),
+                "height": round(ph, 3),
+                "length": round(pl, 3),
+                "material": material,
+                "color": color,
+                "texture": "",
+                "notes": notes,
+            })
+
+        if is_base:
+            toe_kick_y = 0.0
+            toe_kick_z = 3.0
+            toe_kick_depth = max(0.0, assembly_depth - 3.0)
+            add_part(
+                f"{prefix}_Toe_Kick", "Toe Kick", x, toe_kick_y, toe_kick_z,
+                width, 4.0, toe_kick_depth, "Birch Plywood", "#d9c49a",
+                f"Generated from {page_title}; 4-inch toe kick, 3-inch front inset",
+            )
+            carcass_y = 4.0
+            carcass_height = assembly_height - carcass_y
+            add_part(
+                f"{prefix}_Side_Left", "Cabinet Carcass", x, carcass_y, 0,
+                panel_thickness, carcass_height, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet side",
+            )
+            add_part(
+                f"{prefix}_Side_Right", "Cabinet Carcass", x + width - panel_thickness, carcass_y, 0,
+                panel_thickness, carcass_height, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet side",
+            )
+            add_part(
+                f"{prefix}_Bottom", "Cabinet Carcass", x + panel_thickness, carcass_y, 0,
+                interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet bottom",
+            )
+            add_part(
+                f"{prefix}_Top", "Cabinet Carcass", x + panel_thickness, assembly_height - panel_thickness, 0,
+                interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet top",
+            )
+            add_part(
+                f"{prefix}_Back", "Back Panel", x + panel_thickness, carcass_y, assembly_depth - 0.25,
+                interior_width, carcass_height - panel_thickness, 0.25, "UV Finished Birch", "#f0eadb",
+                "0.25-inch UV-finished birch back panel, inset 0.75 inch",
+            )
+
+            ff_x = x - 0.25
+            ff_width = width + 0.5
+            rail_h = 1.5
+            stile_w = 1.5
+            add_part(
+                f"{prefix}_Faceframe_Left", "Faceframe", ff_x, 0, -0.75,
+                stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
+                "Hard-maple stile; 0.5-inch scribe allowance",
+            )
+            add_part(
+                f"{prefix}_Faceframe_Right", "Faceframe", x + width - stile_w + 0.25, 0, -0.75,
+                stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
+                "Hard-maple stile; 0.5-inch scribe allowance",
+            )
+            for rail_name, rail_y in (("Bottom", 0), ("Middle_01", 10.125), ("Middle_02", 21), ("Top", assembly_height - rail_h)):
+                add_part(
+                    f"{prefix}_Faceframe_Rail_{rail_name}", "Faceframe",
+                    x + stile_w - 0.25, rail_y, -0.75,
+                    max(0, ff_width - (stile_w * 2)), rail_h, panel_thickness,
+                    "Hard Maple", "#d9b382", "1.5-inch hard-maple faceframe rail",
+                )
+
+            add_part(
+                f"{prefix}_Countertop", "Countertop", x, assembly_height, -1.5,
+                width, 1.5, assembly_depth + 1.5, "White Oak", "#c9b58f",
+                "1.5-inch countertop with 1.5-inch front overhang",
+            )
+
+            if cabinet_type in {"drawer_3", "drawer_4"}:
+                drawer_count = 3 if cabinet_type == "drawer_3" else 4
+                opening_top = assembly_height - rail_h
+                opening_bottom = rail_h
+                opening_height = max(1, (opening_top - opening_bottom) / drawer_count)
+                for drawer_idx in range(drawer_count):
+                    front_y = opening_bottom + (drawer_idx * opening_height)
+                    add_part(
+                        f"{prefix}_Drawer_{drawer_idx + 1:02d}_Front", "Drawer Front",
+                        x - 0.5, front_y, -1.25,
+                        width + 1.0, max(1, opening_height - 0.25), 0.75,
+                        "Hard Maple", "#d9b382",
+                        "Drawer front with 1-inch overhang",
+                    )
+            elif cabinet_type == "open_shelf":
+                add_part(
+                    f"{prefix}_Shelf_01", "Shelf", x + panel_thickness, 14.25, 0,
+                    interior_width, 0.75, assembly_depth, "Birch Plywood", "#e6cfa8",
+                    "Adjustable-style open shelf",
+                )
+            else:
+                add_part(
+                    f"{prefix}_Door_Left", "Door", x - 0.5, rail_h, -1.25,
+                    width / 2 + 0.25, assembly_height - (rail_h * 2), 0.75,
+                    "Hard Maple", "#d9b382", "Full-overlay door",
+                )
+                add_part(
+                    f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, rail_h, -1.25,
+                    width / 2 + 0.75, assembly_height - (rail_h * 2), 0.75,
+                    "Hard Maple", "#d9b382", "Full-overlay door",
+                )
+        else:
+            carcass_y = 0.0
+            add_part(
+                f"{prefix}_Side_Left", "Cabinet Carcass", x, carcass_y, 0,
+                panel_thickness, assembly_height, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet side",
+            )
+            add_part(
+                f"{prefix}_Side_Right", "Cabinet Carcass", x + width - panel_thickness, carcass_y, 0,
+                panel_thickness, assembly_height, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet side",
+            )
+            add_part(
+                f"{prefix}_Top", "Cabinet Carcass", x + panel_thickness, assembly_height - panel_thickness, 0,
+                interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet top",
+            )
+            add_part(
+                f"{prefix}_Bottom", "Cabinet Carcass", x + panel_thickness, 0, 0,
+                interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
+                "0.75-inch birch-ply cabinet bottom",
+            )
+            add_part(
+                f"{prefix}_Back", "Back Panel", x + panel_thickness, panel_thickness,
+                assembly_depth - 0.25, interior_width, assembly_height - panel_thickness,
+                0.25, "UV Finished Birch", "#f0eadb", "0.25-inch UV-finished birch back panel",
+            )
+            add_part(
+                f"{prefix}_Door_Left", "Door", x - 0.5, 0, -0.75,
+                width / 2 + 0.25, assembly_height, 0.75,
+                "Hard Maple", "#d9b382", "Full-overlay upper cabinet door",
+            )
+            add_part(
+                f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, 0, -0.75,
+                width / 2 + 0.75, assembly_height, 0.75,
+                "Hard Maple", "#d9b382", "Full-overlay upper cabinet door",
+            )
+
+        return parts
+
     def list_projects(self) -> list[dict[str, Any]]:
         """Return metadata summaries for all valid project folders."""
         projects: list[dict[str, Any]] = []
@@ -120,7 +299,7 @@ class ProjectStore:
         )
         return self.get_project(slug)
 
-    def generate_3d_from_sketches(self, slug: str, default_depth_in: float = 24.0) -> dict[str, Any]:
+    def _generate_3d_from_sketches(self, slug: str, default_depth_in: float = 24.0) -> dict[str, Any]:
         """Generate 3D cabinets, floor slabs, and walls from 2D front-elevation sketches."""
         if default_depth_in <= 0:
             raise ValidationError("Default 3D cabinet depth must be greater than zero.")
@@ -263,43 +442,68 @@ class ProjectStore:
                 )
                 floor_idx += 1
             else:
-                cabinet_type = el.get("cabinetType", "base_doors")
-                is_base_cabinet = cabinet_type in {
-                    "base_doors",
-                    "sink_base",
-                    "drawer_3",
-                    "drawer_4",
-                }
-                parts.append(
-                    {
-                        "id": str(uuid.uuid4()),
-                        "sourceElementId": el.get("id"),
-                        "name": f"Cabinet_{cab_idx:02d}",
-                        "type": "Cabinet Box",
-                        "x": x_in,
-                        "y": y_in,
-                        "z": 0.0,
-                        "width": w_in,
-                        "length": float(default_depth_in),
-                        "height": 30.0 if is_base_cabinet else h_in,
-                        "material": "Birch Plywood",
-                        "color": "#e6cfa8",
-                        "texture": "",
-                        "notes": (
-                            f"Generated from {page_title}; standard 24-inch-deep "
-                            f"{cabinet_type.replace('_', ' ')} base cabinet"
-                            if is_base_cabinet
-                            else f"Generated from {page_title}"
-                        ),
-                    }
-                )
-                cab_idx += 1
+                cabinet_sections = el.get("cabinetSections")
+                if not isinstance(cabinet_sections, list) or not cabinet_sections:
+                    cabinet_sections = [{
+                        "widthRatio": 1.0,
+                        "cabinetType": el.get("cabinetType", "base_doors"),
+                    }]
+
+                section_x = x_in
+                for section in cabinet_sections:
+                    try:
+                        width_ratio = float(section.get("widthRatio", 0))
+                    except (TypeError, ValueError):
+                        width_ratio = 0
+                    if width_ratio <= 0:
+                        continue
+                    section_width = round(w_in * width_ratio, 2)
+                    cabinet_type = str(section.get("cabinetType") or el.get("cabinetType") or "base_doors")
+                    parts.extend(
+                        self._cabinet_parts(
+                            source_element_id=str(el.get("id") or ""),
+                            page_title=page_title,
+                            cabinet_number=cab_idx,
+                            cabinet_type=cabinet_type,
+                            x=section_x,
+                            y=y_in,
+                            width=section_width,
+                            height=h_in,
+                            depth=float(default_depth_in),
+                        )
+                    )
+                    section_x += section_width
+                    cab_idx += 1
+
+        existing_model = data.get("model", {})
+        existing_parts = existing_model.get("parts", [])
+        existing_by_source_id = {
+            str(part.get("sourceElementId")): part
+            for part in existing_parts
+            if part.get("sourceElementId")
+        }
+        manual_parts = [
+            copy.deepcopy(part)
+            for part in existing_parts
+            if not part.get("sourceElementId")
+        ]
+        preserved_sources: set[str] = set()
+        for part in parts:
+            source_id = str(part.get("sourceElementId") or "")
+            existing_part = existing_by_source_id.get(source_id)
+            if not existing_part or source_id in preserved_sources:
+                continue
+            part["id"] = existing_part["id"]
+            for field in ("name", "material", "color", "texture", "notes"):
+                if field in existing_part:
+                    part[field] = copy.deepcopy(existing_part[field])
+            preserved_sources.add(source_id)
 
         scene = {
             "schemaVersion": SCHEMA_VERSION,
-            "assemblies": [],
-            "parts": parts,
-            "dimensions": [],
+            "assemblies": existing_model.get("assemblies", []),
+            "parts": [*parts, *manual_parts],
+            "dimensions": existing_model.get("dimensions", []),
         }
         return self.save_model(slug, scene, command_note="generate_3d_from_sketches")
 
@@ -426,6 +630,7 @@ class ProjectStore:
 
     def generate_3d_from_sketches(self, slug: str, default_depth_in: float = 24.0) -> dict[str, Any]:
         """Generate 3D cabinets, floor slabs, and walls from 2D front-elevation sketches."""
+        return self._generate_3d_from_sketches(slug, default_depth_in)
         if default_depth_in <= 0:
             raise ValidationError("Default 3D cabinet depth must be greater than zero.")
         data = self.get_project(slug)
@@ -567,43 +772,69 @@ class ProjectStore:
                 )
                 floor_idx += 1
             else:
-                cabinet_type = el.get("cabinetType", "base_doors")
-                is_base_cabinet = cabinet_type in {
-                    "base_doors",
-                    "sink_base",
-                    "drawer_3",
-                    "drawer_4",
-                }
-                parts.append(
-                    {
-                        "id": str(uuid.uuid4()),
-                        "sourceElementId": el.get("id"),
-                        "name": f"Cabinet_{cab_idx:02d}",
-                        "type": "Cabinet Box",
-                        "x": x_in,
-                        "y": y_in,
-                        "z": 0.0,
-                        "width": w_in,
-                        "length": float(default_depth_in),
-                        "height": 30.0 if is_base_cabinet else h_in,
-                        "material": "Birch Plywood",
-                        "color": "#e6cfa8",
-                        "texture": "",
-                        "notes": (
-                            f"Generated from {page_title}; standard 24-inch-deep "
-                            f"{cabinet_type.replace('_', ' ')} base cabinet"
-                            if is_base_cabinet
-                            else f"Generated from {page_title}"
-                        ),
-                    }
-                )
-                cab_idx += 1
+                cabinet_sections = el.get("cabinetSections")
+                if not isinstance(cabinet_sections, list) or not cabinet_sections:
+                    cabinet_sections = [{
+                        "widthRatio": 1.0,
+                        "cabinetType": el.get("cabinetType", "base_doors"),
+                    }]
+
+                section_x = x_in
+                for section in cabinet_sections:
+                    try:
+                        width_ratio = float(section.get("widthRatio", 0))
+                    except (TypeError, ValueError):
+                        width_ratio = 0
+                    if width_ratio <= 0:
+                        continue
+                    section_width = round(w_in * width_ratio, 2)
+                    cabinet_type = str(section.get("cabinetType") or el.get("cabinetType") or "base_doors")
+                    parts.extend(
+                        self._cabinet_parts(
+                            source_element_id=str(el.get("id") or ""),
+                            page_title=page_title,
+                            cabinet_number=cab_idx,
+                            cabinet_type=cabinet_type,
+                            x=section_x,
+                            y=y_in,
+                            width=section_width,
+                            height=h_in,
+                            depth=float(default_depth_in),
+                        )
+                    )
+                    section_x += section_width
+                    cab_idx += 1
+
+        existing_model = data.get("model", {})
+        existing_parts = existing_model.get("parts", [])
+        existing_by_source_id = {
+            str(part.get("sourceElementId")): part
+            for part in existing_parts
+            if part.get("sourceElementId")
+        }
+        manual_parts = [
+            copy.deepcopy(part)
+            for part in existing_parts
+            if not part.get("sourceElementId")
+        ]
+
+        preserved_sources: set[str] = set()
+        for part in parts:
+            source_id = str(part.get("sourceElementId") or "")
+            existing_part = existing_by_source_id.get(source_id)
+            if not existing_part or source_id in preserved_sources:
+                continue
+            part["id"] = existing_part["id"]
+            for field in ("name", "material", "color", "texture", "notes"):
+                if field in existing_part:
+                    part[field] = copy.deepcopy(existing_part[field])
+            preserved_sources.add(source_id)
 
         scene = {
             "schemaVersion": SCHEMA_VERSION,
-            "assemblies": [],
-            "parts": parts,
-            "dimensions": [],
+            "assemblies": existing_model.get("assemblies", []),
+            "parts": [*parts, *manual_parts],
+            "dimensions": existing_model.get("dimensions", []),
         }
         return self.save_model(slug, scene, command_note="generate_3d_from_sketches")
 

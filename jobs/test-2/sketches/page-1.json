@@ -3,5 +3,47 @@
   "id": "05a59f3a-3938-4b71-892a-5c5c264e65aa",
   "pageNumber": 1,
   "title": "Page 1",
-  "elements": []
+  "elements": [
+    {
+      "id": "e8bbf01b-d6d1-48f7-bc6a-d1981251f2f5",
+      "type": "rect",
+      "x": 200.86857453923324,
+      "y": 182,
+      "w": 330,
+      "h": 120,
+      "cabinetSections": [
+        {
+          "id": "8ec94e0c-8b50-46c1-986b-9ccf56864658",
+          "widthLabel": "39.6 in",
+          "cabinetType": "drawer_4",
+          "widthRatio": 0.2
+        },
+        {
+          "id": "7912eb1b-8a8a-452d-9b99-a26476969b5c",
+          "widthLabel": "39.6 in",
+          "cabinetType": "drawer_4",
+          "widthRatio": 0.2
+        },
+        {
+          "id": "af8c7efa-afaa-4121-9f5b-0954f1bc099c",
+          "widthLabel": "39.6 in",
+          "cabinetType": "sink_base",
+          "widthRatio": 0.2
+        },
+        {
+          "id": "af1ba4c5-41c2-4e01-be14-cfabeb1fd860",
+          "widthLabel": "39.6 in",
+          "cabinetType": "drawer_3",
+          "widthRatio": 0.2
+        },
+        {
+          "id": "65bd6744-5405-4884-aa16-4a32d957f1b8",
+          "widthLabel": "39.6 in",
+          "cabinetType": "drawer_3",
+          "widthRatio": 0.2
+        }
+      ],
+      "cabinetType": "drawer_4"
+    }
+  ]
 }
