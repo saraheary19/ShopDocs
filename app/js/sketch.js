@@ -107,6 +107,7 @@ function drawCabinetSchematic(el) {
   }
   ctx.restore();
 }
+function getNoteLayout(el) {
   ctx.save();
   ctx.font = "12px -apple-system, Segoe UI, sans-serif";
   const maxContentW = 280;
