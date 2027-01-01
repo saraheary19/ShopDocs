@@ -51,6 +51,8 @@ class ProjectStore:
         width: float,
         height: float,
         depth: float,
+        shared_faceframe_left: bool = False,
+        shared_faceframe_right: bool = False,
     ) -> list[dict[str, Any]]:
         """Build a cabinet assembly using the standards in Cabinet.md."""
         prefix = f"Cabinet_{cabinet_number:02d}"
@@ -119,25 +121,33 @@ class ProjectStore:
                 "0.25-inch UV-finished birch back panel, inset 0.75 inch",
             )
 
-            ff_x = x - 0.25
-            ff_width = width + 0.5
+            ff_x = x - 0.5
+            ff_width = width + 1.0
             rail_h = 1.5
             stile_w = 1.5
-            add_part(
-                f"{prefix}_Faceframe_Left", "Faceframe", ff_x, 0, -0.75,
-                stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
-                "Hard-maple stile; 0.5-inch scribe allowance",
-            )
-            add_part(
-                f"{prefix}_Faceframe_Right", "Faceframe", x + width - stile_w + 0.25, 0, -0.75,
-                stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
-                "Hard-maple stile; 0.5-inch scribe allowance",
-            )
+            if shared_faceframe_left:
+                add_part(
+                    f"{prefix}_Faceframe_Shared_Stile", "Faceframe", x - 1.5, 0, -0.75,
+                    stile_w * 2, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "3-inch shared hard-maple stile between cabinets; flush with cabinet bottom",
+                )
+            else:
+                add_part(
+                    f"{prefix}_Faceframe_Left", "Faceframe", ff_x, 0, -0.75,
+                    stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "Hard-maple stile; 0.5-inch scribe allowance; flush with cabinet bottom",
+                )
+            if not shared_faceframe_right:
+                add_part(
+                    f"{prefix}_Faceframe_Right", "Faceframe", x + width - stile_w + 0.5, 0, -0.75,
+                    stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "Hard-maple stile; 0.5-inch scribe allowance; flush with cabinet bottom",
+                )
             for rail_name, rail_y in (("Bottom", 0), ("Middle_01", 10.125), ("Middle_02", 21), ("Top", assembly_height - rail_h)):
                 add_part(
                     f"{prefix}_Faceframe_Rail_{rail_name}", "Faceframe",
-                    x + stile_w - 0.25, rail_y, -0.75,
-                    max(0, ff_width - (stile_w * 2)), rail_h, panel_thickness,
+                    x + stile_w, rail_y, -0.75,
+                    max(0, width - (stile_w * 2)), rail_h, panel_thickness,
                     "Hard Maple", "#d9b382", "1.5-inch hard-maple faceframe rail",
                 )
 
@@ -449,14 +459,17 @@ class ProjectStore:
                         "cabinetType": el.get("cabinetType", "base_doors"),
                     }]
 
-                section_x = x_in
+                valid_sections = []
                 for section in cabinet_sections:
                     try:
                         width_ratio = float(section.get("widthRatio", 0))
                     except (TypeError, ValueError):
                         width_ratio = 0
-                    if width_ratio <= 0:
-                        continue
+                    if width_ratio > 0:
+                        valid_sections.append((section, width_ratio))
+
+                section_x = x_in
+                for section_index, (section, width_ratio) in enumerate(valid_sections):
                     section_width = round(w_in * width_ratio, 2)
                     cabinet_type = str(section.get("cabinetType") or el.get("cabinetType") or "base_doors")
                     parts.extend(
@@ -470,6 +483,8 @@ class ProjectStore:
                             width=section_width,
                             height=h_in,
                             depth=float(default_depth_in),
+                            shared_faceframe_left=section_index > 0,
+                            shared_faceframe_right=section_index < len(valid_sections) - 1,
                         )
                     )
                     section_x += section_width
@@ -477,27 +492,32 @@ class ProjectStore:
 
         existing_model = data.get("model", {})
         existing_parts = existing_model.get("parts", [])
-        existing_by_source_id = {
-            str(part.get("sourceElementId")): part
-            for part in existing_parts
-            if part.get("sourceElementId")
-        }
+        existing_by_source_and_name: dict[tuple[str, str], dict[str, Any]] = {}
+        existing_by_source_id: dict[str, list[dict[str, Any]]] = {}
+        for part in existing_parts:
+            source_id = str(part.get("sourceElementId") or "")
+            if not source_id:
+                continue
+            existing_by_source_and_name[(source_id, str(part.get("name") or ""))] = part
+            existing_by_source_id.setdefault(source_id, []).append(part)
         manual_parts = [
             copy.deepcopy(part)
             for part in existing_parts
             if not part.get("sourceElementId")
         ]
-        preserved_sources: set[str] = set()
         for part in parts:
             source_id = str(part.get("sourceElementId") or "")
-            existing_part = existing_by_source_id.get(source_id)
-            if not existing_part or source_id in preserved_sources:
+            existing_part = existing_by_source_and_name.get((source_id, str(part.get("name") or "")))
+            if existing_part is None:
+                source_parts = existing_by_source_id.get(source_id, [])
+                if len(source_parts) == 1:
+                    existing_part = source_parts[0]
+            if not existing_part:
                 continue
             part["id"] = existing_part["id"]
             for field in ("name", "material", "color", "texture", "notes"):
                 if field in existing_part:
                     part[field] = copy.deepcopy(existing_part[field])
-            preserved_sources.add(source_id)
 
         scene = {
             "schemaVersion": SCHEMA_VERSION,

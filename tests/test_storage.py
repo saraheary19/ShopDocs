@@ -193,6 +193,136 @@ class TestProjectStore(unittest.TestCase):
         self.assertEqual(len(toe_kicks), 2)
         self.assertEqual([part["width"] for part in toe_kicks], [18.0, 54.0])
 
+    def test_generate_3d_matches_faceframe_and_drawers_to_cabinet(self) -> None:
+        created = self.store.create_project("Drawer Cabinet", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Base Run",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 66,
+                    "h": 50,
+                    "cabinetType": "drawer_3",
+                }],
+            }],
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        parts = generated["model"]["parts"]
+        cabinet = next(part for part in parts if part["name"] == "Cabinet_01_Side_Left")
+        faceframe_left = next(part for part in parts if part["name"] == "Cabinet_01_Faceframe_Left")
+        faceframe_right = next(part for part in parts if part["name"] == "Cabinet_01_Faceframe_Right")
+        rails = [part for part in parts if part["name"].startswith("Cabinet_01_Faceframe_Rail_")]
+        drawers = [part for part in parts if part["name"].startswith("Cabinet_01_Drawer_")]
+
+        self.assertEqual(cabinet["width"], 0.75)
+        self.assertEqual(faceframe_left["x"], cabinet["x"] - 0.5)
+        self.assertEqual(faceframe_left["y"], 0)
+        self.assertEqual(faceframe_left["height"], 30)
+        self.assertEqual(faceframe_right["x"] + faceframe_right["width"], cabinet["x"] + 39.6 + 0.5)
+        self.assertEqual([rail["width"] for rail in rails], [36.6, 36.6, 36.6, 36.6])
+        self.assertEqual([drawer["width"] for drawer in drawers], [40.6, 40.6, 40.6])
+
+    def test_generate_3d_uses_shared_three_inch_stile_between_cabinets(self) -> None:
+        created = self.store.create_project("Cabinet Run", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Base Run",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 132,
+                    "h": 50,
+                    "cabinetSections": [
+                        {"widthRatio": 0.5, "cabinetType": "drawer_3"},
+                        {"widthRatio": 0.5, "cabinetType": "drawer_3"},
+                    ],
+                }],
+            }],
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        parts = generated["model"]["parts"]
+        shared_stiles = [part for part in parts if "Shared_Stile" in part["name"]]
+
+        self.assertEqual(len(shared_stiles), 1)
+        self.assertEqual(shared_stiles[0]["width"], 3.0)
+        self.assertEqual(shared_stiles[0]["x"], 50.1)
+        self.assertEqual(shared_stiles[0]["y"], 0)
+        self.assertEqual(shared_stiles[0]["height"], 30)
+        self.assertFalse(any(part["name"] == "Cabinet_01_Faceframe_Right" for part in parts))
+        self.assertFalse(any(part["name"] == "Cabinet_02_Faceframe_Left" for part in parts))
+
+    def test_generate_3d_preserves_matching_parts_when_multiple_parts_share_source(self) -> None:
+        created = self.store.create_project("Preserve Drawer Parts", units="in")
+        slug = created["project"]["slug"]
+        saved = self.store.save_sketches(
+            slug,
+            [{
+                "title": "Page 1",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 66,
+                    "h": 50,
+                    "cabinetType": "drawer_3",
+                }],
+            }],
+        )
+        source_id = saved["pages"][0]["elements"][0]["id"]
+        self.store.save_model(
+            slug,
+            {
+                "parts": [
+                    {
+                        "id": "custom-toe-kick",
+                        "sourceElementId": source_id,
+                        "name": "Cabinet_01_Toe_Kick",
+                        "type": "Toe Kick",
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "width": 39.6,
+                        "height": 4,
+                        "length": 21,
+                        "material": "Hard Maple",
+                        "notes": "Custom toe kick",
+                    },
+                    {
+                        "id": "custom-drawer",
+                        "sourceElementId": source_id,
+                        "name": "Cabinet_01_Drawer_01_Front",
+                        "type": "Drawer Front",
+                        "x": 0,
+                        "y": 0,
+                        "z": 0,
+                        "width": 40.6,
+                        "height": 6.5,
+                        "length": 0.75,
+                        "material": "Hard Maple",
+                        "notes": "Custom drawer",
+                    },
+                ]
+            },
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        toe_kick = next(part for part in generated["model"]["parts"] if part["name"] == "Cabinet_01_Toe_Kick")
+        drawer = next(part for part in generated["model"]["parts"] if part["name"] == "Cabinet_01_Drawer_01_Front")
+        self.assertEqual(toe_kick["id"], "custom-toe-kick")
+        self.assertEqual(toe_kick["material"], "Hard Maple")
+        self.assertEqual(toe_kick["notes"], "Custom toe kick")
+        self.assertEqual(drawer["id"], "custom-drawer")
+        self.assertEqual(drawer["notes"], "Custom drawer")
+
     def test_generate_3d_preserves_manual_parts_and_part_customizations(self) -> None:
         created = self.store.create_project("Preserve 3D Edits", units="in")
         slug = created["project"]["slug"]
