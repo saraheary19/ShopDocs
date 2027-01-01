@@ -567,6 +567,13 @@ class ProjectStore:
                 )
                 floor_idx += 1
             else:
+                cabinet_type = el.get("cabinetType", "base_doors")
+                is_base_cabinet = cabinet_type in {
+                    "base_doors",
+                    "sink_base",
+                    "drawer_3",
+                    "drawer_4",
+                }
                 parts.append(
                     {
                         "id": str(uuid.uuid4()),
@@ -578,10 +585,16 @@ class ProjectStore:
                         "z": 0.0,
                         "width": w_in,
                         "length": float(default_depth_in),
-                        "height": h_in,
+                        "height": 30.0 if is_base_cabinet else h_in,
                         "material": "Birch Plywood",
                         "color": "#e6cfa8",
-                        "notes": f"Generated from {page_title}",
+                        "texture": "",
+                        "notes": (
+                            f"Generated from {page_title}; standard 24-inch-deep "
+                            f"{cabinet_type.replace('_', ' ')} base cabinet"
+                            if is_base_cabinet
+                            else f"Generated from {page_title}"
+                        ),
                     }
                 )
                 cab_idx += 1
@@ -625,6 +638,10 @@ class ProjectStore:
             clean["x"] = float(clean.get("x", 0))
             clean["y"] = float(clean.get("y", 0))
             clean["z"] = float(clean.get("z", 0))
+            if clean.get("material") == "Hard Maple":
+                clean["texture"] = "hard-maple"
+            elif clean.get("material") == "Rift-Sawn White Oak":
+                clean["texture"] = "rift-sawn-white-oak"
             clean_parts.append(clean)
 
         clean_scene = {

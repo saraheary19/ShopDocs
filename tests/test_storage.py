@@ -118,7 +118,7 @@ class TestProjectStore(unittest.TestCase):
         created = self.store.create_project("Kitchen 3D", units="in")
         slug = created["project"]["slug"]
 
-        # 60 px = 36 in width, 57.5 px = 34.5 in height at 20 px = 12 in
+        # 60 px = 36 in width; the standard base cabinet height is 30 in.
         self.store.save_sketches(
             slug,
             [{"title": "Page 1", "elements": [{"type": "rect", "x": 20, "y": 20, "w": 60, "h": 57.5}]}],
@@ -127,7 +127,7 @@ class TestProjectStore(unittest.TestCase):
         parts = generated["model"]["parts"]
         self.assertEqual(len(parts), 1)
         self.assertEqual(parts[0]["width"], 36.0)
-        self.assertEqual(parts[0]["height"], 34.5)
+        self.assertEqual(parts[0]["height"], 30.0)
         self.assertEqual(parts[0]["length"], 24.0)
 
         # Reject invalid 3D height <= 0

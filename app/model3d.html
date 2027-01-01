@@ -76,66 +76,71 @@
 
         <aside class="panel">
           <h2>Parts &amp; Inspector</h2>
-          <div id="partList" class="page-tabs" style="margin-bottom:12px; max-height:130px; overflow:auto;"></div>
+          <div id="partList" class="page-tabs" style="margin-bottom:12px; max-height:420px; overflow:auto;"></div>
 
           <div id="noPartMsg" class="wire-box">
             Click a 3D part or pick one above to edit Width, Length, Height, material, and color.
           </div>
 
           <div id="partInspector" style="display:none;">
-            <div class="field">
-              <label for="partName">Part / Assembly Name</label>
-              <input id="partName" class="input-wire" type="text" />
-            </div>
-            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
-              <div class="field">
-                <label for="partW">Width (in)</label>
-                <input id="partW" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+            <details class="inspector-section" open>
+              <summary>Part / Assembly Inspector</summary>
+              <div class="inspector-section-content">
+                <div class="field">
+                  <label for="partName">Part / Assembly Name</label>
+                  <input id="partName" class="input-wire" type="text" />
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
+                  <div class="field">
+                    <label for="partW">Width (in)</label>
+                    <input id="partW" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+                  </div>
+                  <div class="field">
+                    <label for="partL">Depth / L (in)</label>
+                    <input id="partL" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+                  </div>
+                  <div class="field">
+                    <label for="partH">Height (in)</label>
+                    <input id="partH" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
+                  </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
+                  <div class="field">
+                    <label for="partX">X (in)</label>
+                    <input id="partX" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+                  </div>
+                  <div class="field">
+                    <label for="partY">Y (in)</label>
+                    <input id="partY" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+                  </div>
+                  <div class="field">
+                    <label for="partZ">Z (in)</label>
+                    <input id="partZ" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="partMaterial">Material &amp; Finish Color</label>
+                  <div style="display:grid; grid-template-columns:1fr 48px; gap:6px;">
+                    <select id="partMaterial" class="input-wire">
+                      <option value="Birch Plywood" data-color="#e6cfa8">Birch Plywood</option>
+                      <option value="Hard Maple" data-color="#d9b382">Hard Maple</option>
+                      <option value="Poplar" data-color="#c9cfa8">Poplar</option>
+                      <option value="White Oak" data-color="#b99362">White Oak</option>
+                      <option value="Rift-Sawn White Oak" data-color="#c7a878">Rift-Sawn White Oak</option>
+                    </select>
+                    <input id="partColor" type="color" value="#e6cfa8" style="width:100%; height:32px; border:1px solid var(--border); border-radius:6px; padding:2px;" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="partNotes">Notes</label>
+                  <textarea id="partNotes" class="input-wire" rows="2"></textarea>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button id="btnApplyPart" class="btn primary" type="button" style="flex:1;">Apply Changes</button>
+                  <button id="btnDeletePart" class="btn" type="button">Delete</button>
+                </div>
               </div>
-              <div class="field">
-                <label for="partL">Depth / L (in)</label>
-                <input id="partL" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
-              </div>
-              <div class="field">
-                <label for="partH">Height (in)</label>
-                <input id="partH" class="input-wire mono" type="number" step="0.125" min="0.1" style="width:100%; min-width:0;" />
-              </div>
-            </div>
-            <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
-              <div class="field">
-                <label for="partX">X (in)</label>
-                <input id="partX" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
-              </div>
-              <div class="field">
-                <label for="partY">Y (in)</label>
-                <input id="partY" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
-              </div>
-              <div class="field">
-                <label for="partZ">Z (in)</label>
-                <input id="partZ" class="input-wire mono" type="number" step="0.5" style="width:100%; min-width:0;" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="partMaterial">Material &amp; Finish Color</label>
-              <div style="display:grid; grid-template-columns:1fr 48px; gap:6px;">
-                <select id="partMaterial" class="input-wire">
-                  <option value="Birch Plywood" data-color="#e6cfa8">Birch Plywood</option>
-                  <option value="Hard Maple" data-color="#d9b382">Hard Maple</option>
-                  <option value="Poplar" data-color="#c9cfa8">Poplar</option>
-                  <option value="White Oak" data-color="#b99362">White Oak</option>
-                  <option value="Rift-Sawn White Oak" data-color="#c7a878">Rift-Sawn White Oak</option>
-                </select>
-                <input id="partColor" type="color" value="#e6cfa8" style="width:100%; height:32px; border:1px solid var(--border); border-radius:6px; padding:2px;" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="partNotes">Notes</label>
-              <textarea id="partNotes" class="input-wire" rows="2"></textarea>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button id="btnApplyPart" class="btn primary" type="button" style="flex:1;">Apply Changes</button>
-              <button id="btnDeletePart" class="btn" type="button">Delete</button>
-            </div>
+            </details>
           </div>
 
           <div id="measureBox" class="wire-box" style="margin-top:12px; display:none;">

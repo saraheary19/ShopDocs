@@ -53,16 +53,18 @@ let isOrbiting = false;
 let orbitMoved = false;
 let lastPointer = null;
 let projectedFaces = [];
+const hiddenPartIds = new Set();
+const collapsedGroups = new Set();
 const hardMapleTexture = new Image();
 hardMapleTexture.src = "images/hard-maple.png";
 hardMapleTexture.addEventListener("load", () => renderScene());
 
 function createRiftSawnWhiteOakTexture() {
   const textureCanvas = document.createElement("canvas");
-  textureCanvas.width = 512;
-  textureCanvas.height = 512;
+  textureCanvas.width = 1024;
+  textureCanvas.height = 1024;
   const textureCtx = textureCanvas.getContext("2d");
-  textureCtx.fillStyle = "#c7a878";
+  textureCtx.fillStyle = "#c9b58f";
   textureCtx.fillRect(0, 0, textureCanvas.width, textureCanvas.height);
 
   let seed = 1937;
@@ -71,44 +73,62 @@ function createRiftSawnWhiteOakTexture() {
     return seed / 233280;
   };
 
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 150; i++) {
     const x = random() * textureCanvas.width;
-    const width = 0.35 + random() * 1.4;
-    const offset = (random() - 0.5) * 22;
-    const alpha = 0.025 + random() * 0.07;
+    const width = 1.2 + random() * 5.5;
+    const offset = (random() - 0.5) * 35;
+    const alpha = 0.035 + random() * 0.11;
     textureCtx.beginPath();
     textureCtx.moveTo(x, -20);
     textureCtx.bezierCurveTo(
-      x + offset * 0.15,
+      x + offset * 0.12,
       textureCanvas.height * 0.25,
       x + offset,
       textureCanvas.height * 0.72,
-      x + offset * 0.5,
+      x + offset * 0.24,
       textureCanvas.height + 20
     );
     textureCtx.strokeStyle = random() > 0.5
-      ? `rgba(89,57,29,${alpha})`
-      : `rgba(255,247,220,${alpha + 0.03})`;
+      ? `rgba(91,68,41,${alpha})`
+      : `rgba(255,245,211,${alpha + 0.06})`;
     textureCtx.lineWidth = width;
     textureCtx.stroke();
   }
 
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < 72; i++) {
+    const x = random() * textureCanvas.width;
     const y = random() * textureCanvas.height;
+    const rayWidth = 2 + random() * 8;
+    const rayHeight = 6 + random() * 22;
     textureCtx.beginPath();
-    textureCtx.moveTo(-10, y);
-    textureCtx.bezierCurveTo(180, y + (random() - 0.5) * 8, 340, y + (random() - 0.5) * 8, 522, y);
-    textureCtx.strokeStyle = `rgba(95,67,38,${0.012 + random() * 0.025})`;
-    textureCtx.lineWidth = 0.5 + random() * 1.1;
+    textureCtx.moveTo(x - rayWidth, y);
+    textureCtx.bezierCurveTo(x - rayWidth * 0.5, y - rayHeight * 0.4, x + rayWidth * 0.5, y - rayHeight * 0.7, x + rayWidth, y - rayHeight);
+    textureCtx.strokeStyle = `rgba(255,238,198,${0.08 + random() * 0.16})`;
+    textureCtx.lineWidth = 1.2 + random() * 2.8;
     textureCtx.stroke();
   }
 
-  const image = new Image();
-  image.src = textureCanvas.toDataURL("image/png");
-  return image;
+  for (let i = 0; i < 26; i++) {
+    const y = random() * textureCanvas.height;
+    textureCtx.beginPath();
+    textureCtx.moveTo(-10, y);
+    textureCtx.bezierCurveTo(300, y + (random() - 0.5) * 18, 700, y + (random() - 0.5) * 18, 1034, y);
+    textureCtx.strokeStyle = `rgba(88,64,37,${0.018 + random() * 0.035})`;
+    textureCtx.lineWidth = 1 + random() * 2.5;
+    textureCtx.stroke();
+  }
+
+  return textureCanvas;
 }
 
 const riftSawnWhiteOakTexture = createRiftSawnWhiteOakTexture();
+
+function isGroupCollapsed(key) {
+  if (collapsedGroups.has(`expanded:${key}`)) return false;
+  if (collapsedGroups.has(key)) return true;
+  const segments = key.split(":");
+  return segments[0] === "folder" && segments.length === 4;
+}
 
 const VIEWS = {
   iso: { yaw: 0.65, pitch: 0.45 },
@@ -217,6 +237,7 @@ function renderScene() {
   const center = getSceneCenter();
   const allFaces = [];
   for (const p of model.parts) {
+    if (hiddenPartIds.has(p.id)) continue;
     for (const face of buildPartFaces(p)) {
       const pts = face.verts.map((vt) => projectPoint(vt, center));
       const avgDepth = pts.reduce((sum, pt) => sum + pt.depth, 0) / pts.length;
@@ -235,7 +256,9 @@ function renderScene() {
     const textureImage =
       f.part.texture === "rift-sawn-white-oak" ? riftSawnWhiteOakTexture :
       f.part.texture === "hard-maple" ? hardMapleTexture : null;
-    const texture = textureImage?.complete ? ctx.createPattern(textureImage, "repeat") : null;
+    const texture = textureImage
+      ? ctx.createPattern(textureImage, "repeat")
+      : null;
     ctx.fillStyle = texture || shadeHex(f.part.color || "#e6cfa8", f.shade);
     ctx.fill();
     if (texture) {
@@ -296,17 +319,182 @@ function pickPartAt(sx, sy) {
   return null;
 }
 
+function getPartCabinetNumber(part) {
+  const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
+    || part.name.match(/Slide_Mount_(\d+)/i)
+    || part.name.match(/Drawer_(?:Front|Box)_(\d+)/i);
+  if (!match) return null;
+  const number = Number(match[1]);
+  return part.name.match(/^Drawer_/i) ? Math.ceil(number / 3) : number;
+}
+
+function getPartHierarchy(part) {
+  const cabinetNumber = getPartCabinetNumber(part);
+  const name = part.name.toLowerCase();
+  const type = (part.type || "").toLowerCase();
+  let root = "Cabinets";
+  let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
+  let category = part.type || "Other";
+
+  if (name.includes("upper")) {
+    cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
+  } else if (name.includes("base")) {
+    cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
+  } else if (type === "countertop") {
+    root = "Room";
+    cabinet = "Countertop";
+  } else if (type === "toe kick" || type === "seam panel") {
+    root = "Room";
+    cabinet = "Toe Kicks";
+  } else if (type === "wall" || type === "floor") {
+    root = "Room";
+    cabinet = "Room References";
+  }
+
+  if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
+  else if (type === "faceframe") category = "Faceframe";
+  else if (type === "back panel") category = "Back Panels";
+  else if (type === "brace" || type === "slide mount") category = "Braces";
+  else if (type === "cabinet carcass") category = "Carcass";
+  else if (type === "door") category = "Doors";
+  return { root, cabinet, category };
+}
+
 function renderPartList() {
   if (!model.parts.length) {
     partList.innerHTML = '<div class="wire-box">No 3D parts yet. Click <strong>Generate from 2D</strong> or <strong>+ Add 3D Part</strong>.</div>';
     return;
   }
-  partList.innerHTML = model.parts
-    .map(
-      (p) =>
-        `<button class="btn ${p.id === selectedPartId ? "active" : ""}" data-part-id="${p.id}" type="button">${p.name} (${p.width}×${p.length}×${p.height}")</button>`
-    )
-    .join("");
+
+  const escapeHtml = (value) =>
+    String(value)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+
+  const getCabinetNumber = (part) => {
+    const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+      || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
+      || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
+      || part.name.match(/Slide_Mount_(\d+)/i)
+      || part.name.match(/Drawer_(?:Front|Box)_(\d+)/i);
+    if (match) {
+      const number = Number(match[1]);
+      if (part.name.match(/^Drawer_/i)) return Math.ceil(number / 3);
+      return number;
+    }
+    return null;
+  };
+
+  const getHierarchy = (part) => {
+    const cabinetNumber = getCabinetNumber(part);
+    const name = part.name.toLowerCase();
+    const type = (part.type || "").toLowerCase();
+    let root = "Cabinets";
+    let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
+    let category = part.type || "Other";
+
+    if (name.includes("upper")) {
+      root = "Cabinets";
+      cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
+    } else if (name.includes("base")) {
+      cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
+    } else if (type === "countertop") {
+      root = "Room";
+      cabinet = "Countertop";
+    } else if (type === "toe kick" || type === "seam panel") {
+      root = "Room";
+      cabinet = "Toe Kicks";
+    } else if (type === "wall" || type === "floor") {
+      root = "Room";
+      cabinet = "Room References";
+    }
+
+    if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
+    else if (type === "faceframe") category = "Faceframe";
+    else if (type === "back panel") category = "Back Panels";
+    else if (type === "brace" || type === "slide mount") category = "Braces";
+    else if (type === "cabinet carcass") category = "Carcass";
+    else if (type === "door") category = "Doors";
+    return { root, cabinet, category };
+  };
+
+  const hierarchy = new Map();
+  for (const part of model.parts) {
+    const location = getHierarchy(part);
+    if (!hierarchy.has(location.root)) hierarchy.set(location.root, new Map());
+    const root = hierarchy.get(location.root);
+    if (!root.has(location.cabinet)) root.set(location.cabinet, new Map());
+    const cabinet = root.get(location.cabinet);
+    if (!cabinet.has(location.category)) cabinet.set(location.category, []);
+    cabinet.get(location.category).push(part);
+  }
+
+  const renderPartRow = (part) => {
+    const hidden = hiddenPartIds.has(part.id);
+    const eyeIcon = hidden
+      ? '<svg viewBox="0 0 24 12" aria-hidden="true"><path d="M2 6 Q12 1 22 6 Q12 11 2 6" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M4 9 l-1 2 M8 10 l-.5 2 M12 11 v2 M16 10 l.5 2 M20 9 l1 2" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>'
+      : '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 8 Q12 0 22 8 Q12 16 2 8" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="12" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>';
+    return `
+      <div class="part-tree-row ${part.id === selectedPartId ? "active" : ""}">
+        <button class="part-visibility" data-hidden="${hidden}" data-hide-part-id="${escapeHtml(part.id)}" type="button"
+          title="${hidden ? "Show part" : "Hide part"}" aria-label="${hidden ? "Show part" : "Hide part"}">
+          ${eyeIcon}
+        </button>
+        <button class="part-select" data-part-id="${escapeHtml(part.id)}" type="button"
+          title="${escapeHtml(part.name)}">${escapeHtml(part.name)}</button>
+      </div>`;
+  };
+
+  const renderFolderHeader = (name, parts, level, key) => {
+    const collapsed = isGroupCollapsed(key);
+    const visibleCount = parts.filter((part) => !hiddenPartIds.has(part.id)).length;
+    const hidden = visibleCount === 0;
+    const eyeIcon = hidden
+      ? '<svg viewBox="0 0 24 12" aria-hidden="true"><path d="M2 6 Q12 1 22 6 Q12 11 2 6" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M4 9 l-1 2 M8 10 l-.5 2 M12 11 v2 M16 10 l.5 2 M20 9 l1 2" fill="none" stroke="currentColor" stroke-width="1.2" /></svg>'
+      : '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 8 Q12 0 22 8 Q12 16 2 8" fill="none" stroke="currentColor" stroke-width="1.8" /><circle cx="12" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.8" /></svg>';
+    return `
+      <div class="part-tree-folder-header level-${level}">
+        <button class="part-group-toggle" data-collapse-group="${escapeHtml(key)}" type="button"
+          title="${collapsed ? "Expand" : "Collapse"}">${collapsed ? "▶" : "▼"}</button>
+        <button class="part-group-hide" data-hidden="${hidden}" data-hide-group="${escapeHtml(key)}" type="button"
+          title="${visibleCount ? "Hide folder" : "Show folder"}"
+          aria-label="${visibleCount ? "Hide folder" : "Show folder"}">${eyeIcon}</button>
+        <span class="folder-icon">▰</span>
+        <strong>${escapeHtml(name)}</strong>
+        <span class="part-group-count">${visibleCount}/${parts.length}</span>
+      </div>`;
+  };
+
+  partList.innerHTML = `
+    <div class="part-list-actions">
+      <button class="btn" id="btnClearPartSelection" type="button">Deselect</button>
+      <button class="btn" id="btnShowAllParts" type="button">Show All</button>
+    </div>
+    ${Array.from(hierarchy.entries()).map(([rootName, cabinets]) => {
+      const rootParts = Array.from(cabinets.values()).flatMap((categories) =>
+        Array.from(categories.values()).flat()
+      );
+      return `
+        <div class="part-tree-root">
+          ${renderFolderHeader(rootName, rootParts, 0, `root:${rootName}`)}
+          ${isGroupCollapsed(`root:${rootName}`) ? "" : Array.from(cabinets.entries()).map(([cabinetName, categories]) => {
+            const cabinetParts = Array.from(categories.values()).flat();
+            const categoryMarkup = Array.from(categories.entries()).map(([categoryName, parts]) =>
+              renderFolderHeader(categoryName, parts, 2, `folder:${rootName}:${cabinetName}:${categoryName}`)
+              + (isGroupCollapsed(`folder:${rootName}:${cabinetName}:${categoryName}`) ? "" : parts.map(renderPartRow).join(""))
+            ).join("");
+            return `
+              <div class="part-tree-cabinet">
+                ${renderFolderHeader(cabinetName, cabinetParts, 1, `folder:${rootName}:${cabinetName}`)}
+                ${isGroupCollapsed(`folder:${rootName}:${cabinetName}`) ? "" : categoryMarkup}
+              </div>`;
+          }).join("")}
+        </div>`;
+    }).join("")}`;
 }
 
 function syncInspector() {
@@ -418,9 +606,69 @@ window.addEventListener("mouseup", (e) => {
 });
 
 partList.addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-part-id]");
-  if (!btn) return;
-  selectedPartId = btn.dataset.partId;
+  const clearButton = e.target.closest("#btnClearPartSelection");
+  if (clearButton) {
+    selectedPartId = null;
+    renderAll();
+    return;
+  }
+
+  const showAllButton = e.target.closest("#btnShowAllParts");
+  if (showAllButton) {
+    hiddenPartIds.clear();
+    renderAll();
+    return;
+  }
+
+  const collapseButton = e.target.closest("[data-collapse-group]");
+  if (collapseButton) {
+    const key = collapseButton.dataset.collapseGroup;
+    const currentlyCollapsed = isGroupCollapsed(key);
+    if (currentlyCollapsed) {
+      collapsedGroups.delete(key);
+      collapsedGroups.add(`expanded:${key}`);
+    } else {
+      collapsedGroups.delete(`expanded:${key}`);
+      collapsedGroups.add(key);
+    }
+    renderPartList();
+    return;
+  }
+
+  const groupHideButton = e.target.closest("[data-hide-group]");
+  if (groupHideButton) {
+    const key = groupHideButton.dataset.hideGroup;
+    const parts = model.parts.filter((part) => {
+      const location = getPartHierarchy(part);
+      if (key === `root:${location.root}`) return true;
+      if (key === `folder:${location.root}:${location.cabinet}`) return true;
+      return key === `folder:${location.root}:${location.cabinet}:${location.category}`;
+    });
+    const shouldHide = parts.some((part) => !hiddenPartIds.has(part.id));
+    for (const part of parts) {
+      if (shouldHide) hiddenPartIds.add(part.id);
+      else hiddenPartIds.delete(part.id);
+    }
+    if (shouldHide && parts.some((part) => part.id === selectedPartId)) selectedPartId = null;
+    renderAll();
+    return;
+  }
+
+  const visibilityButton = e.target.closest("[data-hide-part-id]");
+  if (visibilityButton) {
+    const id = visibilityButton.dataset.hidePartId;
+    if (hiddenPartIds.has(id)) hiddenPartIds.delete(id);
+    else {
+      hiddenPartIds.add(id);
+      if (selectedPartId === id) selectedPartId = null;
+    }
+    renderAll();
+    return;
+  }
+
+  const partButton = e.target.closest("[data-part-id]");
+  if (!partButton) return;
+  selectedPartId = partButton.dataset.partId;
   renderAll();
 });
 
