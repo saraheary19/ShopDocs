@@ -133,6 +133,10 @@ class TestProjectStore(unittest.TestCase):
         cabinet_parts = [part for part in parts if part["type"] == "Cabinet Carcass"]
         self.assertTrue(cabinet_parts)
         self.assertEqual(cabinet_parts[0]["length"], 24.0)
+        countertop = next(part for part in parts if part["type"] == "Countertop")
+        faceframe = next(part for part in parts if part["type"] == "Faceframe")
+        self.assertEqual(faceframe["z"] - countertop["z"], 1.5)
+        self.assertEqual(countertop["z"] + countertop["length"], 24.0)
 
         # Reject invalid 3D height <= 0
         with self.assertRaises(ValidationError):

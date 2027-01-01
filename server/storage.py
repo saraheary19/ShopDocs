@@ -157,9 +157,9 @@ class ProjectStore:
                 )
 
             add_part(
-                f"{prefix}_Countertop", "Countertop", x, assembly_height, -1.5,
-                width, 1.5, assembly_depth + 1.5, "White Oak", "#c9b58f",
-                "1.5-inch countertop with 1.5-inch front overhang",
+                f"{prefix}_Countertop", "Countertop", x, assembly_height, -2.25,
+                width, 1.5, assembly_depth + 2.25, "White Oak", "#c9b58f",
+                "1.5-inch countertop with 1.5-inch front overhang past the faceframe",
             )
 
             if cabinet_type in {"drawer_3", "drawer_4"}:

@@ -121,13 +121,13 @@ function EyeIcon({ hidden }) {
 
 function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
   const mountRef = useRef(null);
-  const stateRef = useRef({ scene: null, camera: null, renderer: null, controls: null, meshes: new Map() });
+  const stateRef = useRef({ scene: null, camera: null, renderer: null, controls: null, meshes: new Map(), fit: null });
 
   useEffect(() => {
     const mount = mountRef.current;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#faf7f2");
-    const camera = new THREE.PerspectiveCamera(35, mount.clientWidth / mount.clientHeight, 0.1, 10000);
+    const camera = new THREE.OrthographicCamera(-100, 100, 100, -100, 0.1, 10000);
     camera.position.set(220, 170, 220);
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -144,12 +144,56 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
     scene.add(key);
     stateRef.current = { scene, camera, renderer, controls, meshes: new Map() };
     const resize = () => {
-      camera.aspect = mount.clientWidth / mount.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(mount.clientWidth, mount.clientHeight);
+      stateRef.current.fit?.();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(mount);
+    const fit = () => {
+      const box = new THREE.Box3();
+      for (const mesh of stateRef.current.meshes.values()) box.expandByObject(mesh);
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const radius = size.length() / 2;
+      const viewDirection = new THREE.Vector3(1, 0.72, -1).normalize();
+      const distance = radius * 4;
+      controls.target.copy(center);
+      camera.position.copy(center).add(viewDirection.multiplyScalar(distance));
+      camera.lookAt(center);
+      camera.updateMatrixWorld(true);
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      const corners = [
+        new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+      ];
+      let horizontalExtent = 0;
+      let verticalExtent = 0;
+      for (const corner of corners) {
+        const offset = corner.sub(center);
+        horizontalExtent = Math.max(horizontalExtent, Math.abs(offset.dot(right)));
+        verticalExtent = Math.max(verticalExtent, Math.abs(offset.dot(up)));
+      }
+      const aspect = mount.clientWidth / mount.clientHeight;
+      const viewHeight = Math.max(verticalExtent * 2, horizontalExtent * 2 / aspect) * 1.15;
+      camera.left = -viewHeight * aspect / 2;
+      camera.right = viewHeight * aspect / 2;
+      camera.top = viewHeight / 2;
+      camera.bottom = -viewHeight / 2;
+      camera.zoom = 1;
+      camera.near = Math.max(0.1, distance / 1000);
+      camera.far = Math.max(10000, distance * 20);
+      camera.updateProjectionMatrix();
+      controls.update();
+    };
     let frame;
     const animate = () => {
       controls.update();
@@ -157,20 +201,14 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
       frame = requestAnimationFrame(animate);
     };
     animate();
-    onReady?.({ fit: () => {
-      const box = new THREE.Box3();
-      for (const mesh of stateRef.current.meshes.values()) box.expandByObject(mesh);
-      if (box.isEmpty()) return;
-      const center = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
-      const maxSize = Math.max(size.x, size.y, size.z);
-      controls.target.copy(center);
-      camera.position.copy(center).add(new THREE.Vector3(maxSize * 0.9, maxSize * 0.65, maxSize * 0.9));
-      camera.near = Math.max(0.1, maxSize / 1000);
-      camera.far = maxSize * 20;
-      camera.updateProjectionMatrix();
-      controls.update();
-    }, zoom: (factor) => {
+    stateRef.current.fit = fit;
+    onReady?.({ fit, zoom: (factor) => {
+      if (camera.isOrthographicCamera) {
+        camera.zoom = THREE.MathUtils.clamp(camera.zoom / factor, 0.25, 4);
+        camera.updateProjectionMatrix();
+        controls.update();
+        return;
+      }
       const offset = camera.position.clone().sub(controls.target);
       offset.multiplyScalar(factor);
       camera.position.copy(controls.target).add(offset);
@@ -209,6 +247,8 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
       scene.add(mesh);
       meshes.set(part.id, mesh);
     }
+    stateRef.current.fit?.();
+    requestAnimationFrame(() => stateRef.current.fit?.());
   }, [parts, hiddenIds]);
 
   useEffect(() => {

@@ -42,8 +42,10 @@ the dimensions below are the fixed standard derived from the 36" source cabinet.
 - Outer faceframes should have an extra 0.5" which will extend out past the side of the cabinet to allow for scribing when the cabinet is against a wall. 
 
 ## Counter Tops
-- Tops shall be generated with a 1.5" standard counterop thickness. 
-- Tops shall overhang the front faceframe by 1.5" but not on the side unless indicated. 
+- Tops shall be generated with a 1.5" standard countertop thickness.
+- Tops shall overhang the front faceframe by 1.5" but not on the side unless indicated.
+- Countertop depth shall be measured from the faceframe front: the top's front shall be
+  1.5" forward of the faceframe and the top's rear shall remain at the carcass depth.
 
 ## Cabinet Carcus
 - All cabinet carcus shall be made of 0.75 birch plywood. 
