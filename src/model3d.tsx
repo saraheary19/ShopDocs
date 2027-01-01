@@ -246,9 +246,9 @@ function PartInspector({ part, onChange, onApply, onDelete }) {
   if (!part) return null;
   return (
     <details className="inspector-section" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>Part / Assembly Inspector</summary>
+      <summary>Part Details</summary>
       <div className="inspector-section-content">
-        <label>Part / Assembly Name<input value={part.name} onChange={(event) => onChange("name", event.target.value)} /></label>
+        <label>Part Name<input value={part.name} onChange={(event) => onChange("name", event.target.value)} /></label>
         <div className="inspector-grid">
           {["width", "length", "height", "x", "y", "z"].map((field) => (
             <label key={field}>{field === "length" ? "Depth / L (in)" : `${field.toUpperCase()} (in)`}
@@ -408,7 +408,7 @@ function App() {
         </nav>
         <main className="content">
           <div className="page-header">
-            <div><h1>{project ? `3D Model — ${project.name}` : "3D Model View"}</h1><p>React + Three.js viewport with orbit, selection, hierarchy, and visibility controls.</p></div>
+            <div><h1>{project ? `3D Model — ${project.name}` : "3D Model View"}</h1><p>Rotate, zoom, and inspect each cabinet part.</p></div>
             <div className="header-actions">
               <button className="btn" onClick={generate}>Generate from 2D</button>
               <button className="btn primary" onClick={save}>Save 3D Model</button>
@@ -419,13 +419,13 @@ function App() {
             <div className="three-stage">
               <ThreeViewport parts={parts} hiddenIds={hiddenIds} selectedId={selectedId} onSelect={setSelectedId} onReady={setViewportApi} />
               <div className="three-toolbar">
-                <button className="btn" onClick={() => viewportApi?.fit()}>Zoom Fit</button>
-                <button className="btn" onClick={() => viewportApi?.zoom(0.82)}>Zoom +</button>
-                <button className="btn" onClick={() => viewportApi?.zoom(1.22)}>Zoom -</button>
+                <button className="btn" onClick={() => viewportApi?.fit()}>Fit to View</button>
+                <button className="btn" onClick={() => viewportApi?.zoom(0.82)}>Zoom In</button>
+                <button className="btn" onClick={() => viewportApi?.zoom(1.22)}>Zoom Out</button>
               </div>
             </div>
             <aside className="panel">
-              <h2>Parts &amp; Inspector</h2>
+              <h2>Cabinet Parts</h2>
               <div className="part-tree">
                 {Object.entries(hierarchy).map(([rootName, cabinets]) => {
                   const rootParts = Object.values(cabinets).flatMap((categories) => Object.values(categories).flat());

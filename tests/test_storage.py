@@ -163,6 +163,34 @@ class TestProjectStore(unittest.TestCase):
         self.assertIn("Faceframe", types)
         self.assertIn("Countertop", types)
 
+    def test_base_cabinet_doors_stay_within_carcass(self) -> None:
+        created = self.store.create_project("Door Cabinet", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Door Cabinet",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 66,
+                    "h": 80,
+                    "cabinetType": "base_doors",
+                }],
+            }],
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        parts = generated["model"]["parts"]
+        carcass = next(part for part in parts if part["name"] == "Cabinet_01_Side_Left")
+        doors = [part for part in parts if part["type"] == "Door"]
+
+        self.assertEqual(len(doors), 2)
+        for door in doors:
+            self.assertGreaterEqual(door["y"], carcass["y"])
+            self.assertLessEqual(door["y"] + door["height"], carcass["y"] + carcass["height"])
+
     def test_generate_3d_expands_unequal_cabinet_run_sections(self) -> None:
         created = self.store.create_project("Cabinet Run", units="in")
         slug = created["project"]["slug"]
@@ -221,11 +249,38 @@ class TestProjectStore(unittest.TestCase):
 
         self.assertEqual(cabinet["width"], 0.75)
         self.assertEqual(faceframe_left["x"], cabinet["x"] - 0.5)
-        self.assertEqual(faceframe_left["y"], 0)
-        self.assertEqual(faceframe_left["height"], 30)
+        self.assertEqual(faceframe_left["y"], cabinet["y"])
+        self.assertEqual(faceframe_left["height"], cabinet["height"])
         self.assertEqual(faceframe_right["x"] + faceframe_right["width"], cabinet["x"] + 39.6 + 0.5)
         self.assertEqual([rail["width"] for rail in rails], [36.6, 36.6, 36.6, 36.6])
         self.assertEqual([drawer["width"] for drawer in drawers], [40.6, 40.6, 40.6])
+
+    def test_base_cabinet_uses_drawing_height_minus_toe_kick_for_faceframe(self) -> None:
+        created = self.store.create_project("Tall Drawer Cabinet", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Tall Cabinet",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 20,
+                    "w": 66,
+                    "h": 80,
+                    "cabinetType": "drawer_3",
+                }],
+            }],
+        )
+
+        generated = self.store.generate_3d_from_sketches(slug)
+        parts = generated["model"]["parts"]
+        carcass = next(part for part in parts if part["name"] == "Cabinet_01_Side_Left")
+        faceframe = next(part for part in parts if part["name"] == "Cabinet_01_Faceframe_Left")
+
+        self.assertEqual(carcass["height"], 44)
+        self.assertEqual(faceframe["y"], 4)
+        self.assertEqual(faceframe["height"], carcass["height"])
 
     def test_generate_3d_uses_shared_three_inch_stile_between_cabinets(self) -> None:
         created = self.store.create_project("Cabinet Run", units="in")
@@ -255,8 +310,8 @@ class TestProjectStore(unittest.TestCase):
         self.assertEqual(len(shared_stiles), 1)
         self.assertEqual(shared_stiles[0]["width"], 3.0)
         self.assertEqual(shared_stiles[0]["x"], 50.1)
-        self.assertEqual(shared_stiles[0]["y"], 0)
-        self.assertEqual(shared_stiles[0]["height"], 30)
+        self.assertEqual(shared_stiles[0]["y"], 4)
+        self.assertEqual(shared_stiles[0]["height"], 26)
         self.assertFalse(any(part["name"] == "Cabinet_01_Faceframe_Right" for part in parts))
         self.assertFalse(any(part["name"] == "Cabinet_02_Faceframe_Left" for part in parts))
 

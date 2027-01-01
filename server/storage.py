@@ -58,7 +58,7 @@ class ProjectStore:
         prefix = f"Cabinet_{cabinet_number:02d}"
         is_base = cabinet_type in {"base_doors", "sink_base", "drawer_3", "drawer_4", "open_shelf"}
         is_upper = cabinet_type in {"upper_wall", "tall_pantry"}
-        assembly_height = 30.0 if is_base else height
+        assembly_height = height
         assembly_depth = 24.0 if is_base else (12.0 if cabinet_type == "upper_wall" else depth)
         panel_thickness = 0.75
         interior_width = width - (panel_thickness * 2)
@@ -127,23 +127,28 @@ class ProjectStore:
             stile_w = 1.5
             if shared_faceframe_left:
                 add_part(
-                    f"{prefix}_Faceframe_Shared_Stile", "Faceframe", x - 1.5, 0, -0.75,
-                    stile_w * 2, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
-                    "3-inch shared hard-maple stile between cabinets; flush with cabinet bottom",
+                    f"{prefix}_Faceframe_Shared_Stile", "Faceframe", x - 1.5, carcass_y, -0.75,
+                    stile_w * 2, carcass_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "3-inch shared hard-maple stile between cabinets; sized to cabinet carcass",
                 )
             else:
                 add_part(
-                    f"{prefix}_Faceframe_Left", "Faceframe", ff_x, 0, -0.75,
-                    stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
-                    "Hard-maple stile; 0.5-inch scribe allowance; flush with cabinet bottom",
+                    f"{prefix}_Faceframe_Left", "Faceframe", ff_x, carcass_y, -0.75,
+                    stile_w, carcass_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "Hard-maple stile; 0.5-inch scribe allowance; sized to cabinet carcass",
                 )
             if not shared_faceframe_right:
                 add_part(
-                    f"{prefix}_Faceframe_Right", "Faceframe", x + width - stile_w + 0.5, 0, -0.75,
-                    stile_w, assembly_height, panel_thickness, "Hard Maple", "#d9b382",
-                    "Hard-maple stile; 0.5-inch scribe allowance; flush with cabinet bottom",
+                    f"{prefix}_Faceframe_Right", "Faceframe", x + width - stile_w + 0.5, carcass_y, -0.75,
+                    stile_w, carcass_height, panel_thickness, "Hard Maple", "#d9b382",
+                    "Hard-maple stile; 0.5-inch scribe allowance; sized to cabinet carcass",
                 )
-            for rail_name, rail_y in (("Bottom", 0), ("Middle_01", 10.125), ("Middle_02", 21), ("Top", assembly_height - rail_h)):
+            for rail_name, rail_y in (
+                ("Bottom", carcass_y),
+                ("Middle_01", carcass_y + 10.125),
+                ("Middle_02", carcass_y + 21),
+                ("Top", carcass_y + carcass_height - rail_h),
+            ):
                 add_part(
                     f"{prefix}_Faceframe_Rail_{rail_name}", "Faceframe",
                     x + stile_w, rail_y, -0.75,
@@ -160,7 +165,7 @@ class ProjectStore:
             if cabinet_type in {"drawer_3", "drawer_4"}:
                 drawer_count = 3 if cabinet_type == "drawer_3" else 4
                 opening_top = assembly_height - rail_h
-                opening_bottom = rail_h
+                opening_bottom = carcass_y + rail_h
                 opening_height = max(1, (opening_top - opening_bottom) / drawer_count)
                 for drawer_idx in range(drawer_count):
                     front_y = opening_bottom + (drawer_idx * opening_height)
@@ -179,13 +184,13 @@ class ProjectStore:
                 )
             else:
                 add_part(
-                    f"{prefix}_Door_Left", "Door", x - 0.5, rail_h, -1.25,
-                    width / 2 + 0.25, assembly_height - (rail_h * 2), 0.75,
+                    f"{prefix}_Door_Left", "Door", x - 0.5, carcass_y + rail_h, -1.25,
+                    width / 2 + 0.25, carcass_height - (rail_h * 2), 0.75,
                     "Hard Maple", "#d9b382", "Full-overlay door",
                 )
                 add_part(
-                    f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, rail_h, -1.25,
-                    width / 2 + 0.75, assembly_height - (rail_h * 2), 0.75,
+                    f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, carcass_y + rail_h, -1.25,
+                    width / 2 + 0.75, carcass_height - (rail_h * 2), 0.75,
                     "Hard Maple", "#d9b382", "Full-overlay door",
                 )
         else:
