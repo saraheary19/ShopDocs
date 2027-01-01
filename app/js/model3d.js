@@ -53,6 +53,62 @@ let isOrbiting = false;
 let orbitMoved = false;
 let lastPointer = null;
 let projectedFaces = [];
+const hardMapleTexture = new Image();
+hardMapleTexture.src = "images/hard-maple.png";
+hardMapleTexture.addEventListener("load", () => renderScene());
+
+function createRiftSawnWhiteOakTexture() {
+  const textureCanvas = document.createElement("canvas");
+  textureCanvas.width = 512;
+  textureCanvas.height = 512;
+  const textureCtx = textureCanvas.getContext("2d");
+  textureCtx.fillStyle = "#c7a878";
+  textureCtx.fillRect(0, 0, textureCanvas.width, textureCanvas.height);
+
+  let seed = 1937;
+  const random = () => {
+    seed = (seed * 9301 + 49297) % 233280;
+    return seed / 233280;
+  };
+
+  for (let i = 0; i < 180; i++) {
+    const x = random() * textureCanvas.width;
+    const width = 0.35 + random() * 1.4;
+    const offset = (random() - 0.5) * 22;
+    const alpha = 0.025 + random() * 0.07;
+    textureCtx.beginPath();
+    textureCtx.moveTo(x, -20);
+    textureCtx.bezierCurveTo(
+      x + offset * 0.15,
+      textureCanvas.height * 0.25,
+      x + offset,
+      textureCanvas.height * 0.72,
+      x + offset * 0.5,
+      textureCanvas.height + 20
+    );
+    textureCtx.strokeStyle = random() > 0.5
+      ? `rgba(89,57,29,${alpha})`
+      : `rgba(255,247,220,${alpha + 0.03})`;
+    textureCtx.lineWidth = width;
+    textureCtx.stroke();
+  }
+
+  for (let i = 0; i < 34; i++) {
+    const y = random() * textureCanvas.height;
+    textureCtx.beginPath();
+    textureCtx.moveTo(-10, y);
+    textureCtx.bezierCurveTo(180, y + (random() - 0.5) * 8, 340, y + (random() - 0.5) * 8, 522, y);
+    textureCtx.strokeStyle = `rgba(95,67,38,${0.012 + random() * 0.025})`;
+    textureCtx.lineWidth = 0.5 + random() * 1.1;
+    textureCtx.stroke();
+  }
+
+  const image = new Image();
+  image.src = textureCanvas.toDataURL("image/png");
+  return image;
+}
+
+const riftSawnWhiteOakTexture = createRiftSawnWhiteOakTexture();
 
 const VIEWS = {
   iso: { yaw: 0.65, pitch: 0.45 },
@@ -73,6 +129,14 @@ function showNotice(msg, isError = false) {
 
 function cloneModel(m) {
   return JSON.parse(JSON.stringify(m));
+}
+
+function applyMaterialTextures(scene) {
+  for (const part of scene.parts || []) {
+    if (part.material === "Hard Maple") part.texture = "hard-maple";
+    if (part.material === "Rift-Sawn White Oak") part.texture = "rift-sawn-white-oak";
+  }
+  return scene;
 }
 
 function pushUndo() {
@@ -168,8 +232,18 @@ function renderScene() {
     ctx.moveTo(f.pts[0].sx, f.pts[0].sy);
     for (let i = 1; i < f.pts.length; i++) ctx.lineTo(f.pts[i].sx, f.pts[i].sy);
     ctx.closePath();
-    ctx.fillStyle = shadeHex(f.part.color || "#e6cfa8", f.shade);
+    const textureImage =
+      f.part.texture === "rift-sawn-white-oak" ? riftSawnWhiteOakTexture :
+      f.part.texture === "hard-maple" ? hardMapleTexture : null;
+    const texture = textureImage?.complete ? ctx.createPattern(textureImage, "repeat") : null;
+    ctx.fillStyle = texture || shadeHex(f.part.color || "#e6cfa8", f.shade);
     ctx.fill();
+    if (texture) {
+      ctx.fillStyle = f.shade >= 1
+        ? `rgba(255,255,255,${Math.min(0.22, (f.shade - 1) * 0.35)})`
+        : `rgba(70,45,20,${Math.min(0.22, (1 - f.shade) * 0.35)})`;
+      ctx.fill();
+    }
     ctx.strokeStyle = isSel ? "#b45309" : "#4a3f35";
     ctx.lineWidth = isSel ? 2.2 : 1;
     ctx.stroke();
@@ -373,6 +447,10 @@ btnApplyPart.addEventListener("click", () => {
   p.z = parseFloat(partZ.value) || 0;
   p.material = partMaterial.value;
   p.color = partColor.value;
+  p.texture =
+    p.material === "Hard Maple" ? "hard-maple" :
+    p.material === "Rift-Sawn White Oak" ? "rift-sawn-white-oak" :
+    "";
   p.notes = partNotes.value;
   renderAll();
 });
@@ -400,6 +478,7 @@ btnAddPart.addEventListener("click", () => {
     height: 34.5,
     material: "Birch Plywood",
     color: "#e6cfa8",
+    texture: "",
     notes: "",
   };
   model.parts.push(part);
@@ -412,7 +491,7 @@ btnGenerate3D.addEventListener("click", async () => {
   try {
     pushUndo();
     const updated = await generate3DFromSketches(activeSlug, 24.0);
-    model = updated.model;
+    model = applyMaterialTextures(updated.model);
     selectedPartId = model.parts[0]?.id || null;
     showNotice(`Generated ${model.parts.length} 3D part(s) from 2D sketch rectangles.`);
     renderAll();
@@ -461,7 +540,7 @@ async function init() {
     const data = await getProject(slug);
     activeSlug = data.project.slug;
     projectMeta = data.project;
-    model = data.model || { schemaVersion: 1, assemblies: [], parts: [], dimensions: [] };
+    model = applyMaterialTextures(data.model || { schemaVersion: 1, assemblies: [], parts: [], dimensions: [] });
     selectedPartId = model.parts[0]?.id || null;
     navSketch.href = `sketch.html?job=${encodeURIComponent(activeSlug)}`;
     modelTitle.textContent = `3D Model — ${projectMeta.name}`;
