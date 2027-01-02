@@ -1,10 +1,51 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import "./model3d.css";
 
 const API_ROOT = "";
+
+const VIEW_DEFINITIONS = {
+  iso: { label: "Isometric", direction: new THREE.Vector3(1, 0.72, -1) },
+  front: { label: "Front", direction: new THREE.Vector3(0, 0, 1) },
+  back: { label: "Back", direction: new THREE.Vector3(0, 0, -1) },
+  left: { label: "Left", direction: new THREE.Vector3(-1, 0, 0) },
+  right: { label: "Right", direction: new THREE.Vector3(1, 0, 0) },
+  top: { label: "Top", direction: new THREE.Vector3(0, 1, 0) },
+  bottom: { label: "Bottom", direction: new THREE.Vector3(0, -1, 0) },
+};
+
+for (const view of Object.values(VIEW_DEFINITIONS)) view.direction.normalize();
+
+function OrientationCube({ activeView, onView }) {
+  const faces = [
+    ["front", "Front"],
+    ["back", "Back"],
+    ["left", "Left"],
+    ["right", "Right"],
+    ["top", "Top"],
+    ["bottom", "Bottom"],
+  ];
+  return (
+    <div className="orientation-cube-wrap">
+      <div className="orientation-cube-label">View</div>
+      <div className="orientation-cube" aria-label="Standard model views">
+        {faces.map(([view, label]) => (
+          <button
+            key={view}
+            className={`orientation-face orientation-face-${view} ${activeView === view ? "active" : ""}`}
+            onClick={() => onView(view)}
+            title={`${label} view`}
+            aria-label={`${label} view`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 async function apiGet(path) {
   const response = await fetch(`${API_ROOT}${path}`);
@@ -119,7 +160,7 @@ function EyeIcon({ hidden }) {
   );
 }
 
-function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
+function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady, onViewChange }) {
   const mountRef = useRef(null);
   const stateRef = useRef({ scene: null, camera: null, renderer: null, controls: null, meshes: new Map(), fit: null });
 
@@ -138,6 +179,20 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.target.set(0, 25, 0);
+    const updateDetectedView = () => {
+      const direction = camera.position.clone().sub(controls.target).normalize();
+      let bestView = "iso";
+      let bestDot = -Infinity;
+      for (const [view, definition] of Object.entries(VIEW_DEFINITIONS)) {
+        const dot = direction.dot(definition.direction);
+        if (dot > bestDot) {
+          bestView = view;
+          bestDot = dot;
+        }
+      }
+      onViewChange(bestDot > 0.9995 ? bestView : "iso");
+    };
+    controls.addEventListener("change", updateDetectedView);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x5f4b35, 2.2));
     const key = new THREE.DirectionalLight(0xffffff, 2.3);
     key.position.set(180, 260, 180);
@@ -157,11 +212,12 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const radius = size.length() / 2;
-      const viewDirection = new THREE.Vector3(1, 0.72, -1).normalize();
+      const viewDirection = VIEW_DEFINITIONS.iso.direction.clone();
       const distance = radius * 4;
+      camera.up.set(0, 1, 0);
       controls.target.copy(center);
       camera.position.copy(center).add(viewDirection.multiplyScalar(distance));
-      camera.lookAt(center);
+      camera.lookAt(controls.target);
       camera.updateMatrixWorld(true);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -184,6 +240,11 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
       }
       const aspect = mount.clientWidth / mount.clientHeight;
       const viewHeight = Math.max(verticalExtent * 2, horizontalExtent * 2 / aspect) * 1.15;
+      const targetOffset = viewHeight * 0.08;
+      const viewTarget = center.clone().sub(up.multiplyScalar(targetOffset));
+      controls.target.copy(viewTarget);
+      camera.position.copy(viewTarget).add(viewDirection.multiplyScalar(distance));
+      camera.lookAt(viewTarget);
       camera.left = -viewHeight * aspect / 2;
       camera.right = viewHeight * aspect / 2;
       camera.top = viewHeight / 2;
@@ -193,6 +254,7 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
       camera.far = Math.max(10000, distance * 20);
       camera.updateProjectionMatrix();
       controls.update();
+      Object.assign(window, { __cameraDebug: { camera, controls, radius, distance, target: controls.target.toArray(), position: camera.position.toArray(), left: camera.left, right: camera.right, top: camera.top, bottom: camera.bottom } });
     };
     let frame;
     const animate = () => {
@@ -202,7 +264,19 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
     };
     animate();
     stateRef.current.fit = fit;
-    onReady?.({ fit, zoom: (factor) => {
+    onReady?.({ fit, setView: (view) => {
+      const definition = VIEW_DEFINITIONS[view];
+      if (!definition) return;
+      const distance = camera.position.distanceTo(controls.target);
+      camera.up.copy(view === "top" ? new THREE.Vector3(0, 0, -1)
+        : view === "bottom" ? new THREE.Vector3(0, 0, 1)
+        : new THREE.Vector3(0, 1, 0));
+      camera.position.copy(controls.target).addScaledVector(definition.direction, distance);
+      camera.lookAt(controls.target);
+      camera.updateProjectionMatrix();
+      controls.update();
+      onViewChange(view);
+    }, zoom: (factor) => {
       if (camera.isOrthographicCamera) {
         camera.zoom = THREE.MathUtils.clamp(camera.zoom / factor, 0.25, 4);
         camera.updateProjectionMatrix();
@@ -217,6 +291,7 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady }) {
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      controls.removeEventListener("change", updateDetectedView);
       controls.dispose();
       renderer.dispose();
       mount.removeChild(renderer.domElement);
@@ -325,7 +400,9 @@ function App() {
   const [dirty, setDirty] = useState(false);
   const [viewportApi, setViewportApi] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [activeView, setActiveView] = useState("iso");
   const hierarchy = useMemo(() => buildHierarchy(parts), [parts]);
+  const handleViewChange = useCallback((view) => setActiveView(view), []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -457,12 +534,28 @@ function App() {
           {notice && <div className="notice">{notice}</div>}
           <div className="three-layout">
             <div className="three-stage">
-              <ThreeViewport parts={parts} hiddenIds={hiddenIds} selectedId={selectedId} onSelect={setSelectedId} onReady={setViewportApi} />
+              <ThreeViewport
+                parts={parts}
+                hiddenIds={hiddenIds}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                onReady={setViewportApi}
+                onViewChange={handleViewChange}
+              />
               <div className="three-toolbar">
+                <label className="view-preset-control">
+                  <span>View</span>
+                  <select value={activeView} onChange={(event) => viewportApi?.setView(event.target.value)}>
+                    {Object.entries(VIEW_DEFINITIONS).map(([view, definition]) => (
+                      <option key={view} value={view}>{definition.label}</option>
+                    ))}
+                  </select>
+                </label>
                 <button className="btn" onClick={() => viewportApi?.fit()}>Fit to View</button>
                 <button className="btn" onClick={() => viewportApi?.zoom(0.82)}>Zoom In</button>
                 <button className="btn" onClick={() => viewportApi?.zoom(1.22)}>Zoom Out</button>
               </div>
+              <OrientationCube activeView={activeView} onView={(view) => viewportApi?.setView(view)} />
             </div>
             <aside className="panel">
               <h2>Cabinet Parts</h2>
