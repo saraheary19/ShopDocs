@@ -13,11 +13,17 @@
 .three-stage {
   position: relative;
   min-width: 0;
+  height: 620px;
   min-height: 620px;
   border: 1px solid #d8cfc3;
   border-radius: 8px;
   overflow: hidden;
   background: #faf7f2;
+}
+
+.three-viewport {
+  position: absolute;
+  inset: 0;
 }
 
 .three-viewport,
@@ -29,6 +35,7 @@
 
 .three-toolbar {
   position: absolute;
+  z-index: 2;
   top: 10px;
   right: 10px;
   display: flex;
@@ -58,17 +65,15 @@
 
 .orientation-cube-wrap {
   position: absolute;
-  right: 18px;
-  bottom: 18px;
-  width: 104px;
-  height: 116px;
-  padding-top: 14px;
+  z-index: 2;
+  width: 82px;
+  height: 88px;
+  padding-top: 10px;
   border: 1px solid rgba(216, 207, 195, 0.9);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 3px 10px rgba(35, 31, 28, 0.12);
   perspective: 360px;
-  pointer-events: none;
 }
 
 .orientation-cube-label {
@@ -82,16 +87,23 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
+  cursor: move;
+  touch-action: none;
 }
 
 .orientation-cube {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 44px;
+  height: 44px;
   margin: 16px auto 0;
   transform-style: preserve-3d;
-  transform: rotateX(-24deg) rotateY(-35deg);
-  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.orientation-cube:active {
+  cursor: grabbing;
 }
 
 .orientation-face {
@@ -103,7 +115,7 @@
   padding: 0;
   background: #f7f1e7;
   color: #4d4035;
-  font: 700 11px/1.1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font: 700 9px/1.1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   cursor: pointer;
   backface-visibility: hidden;
   transition: background 0.15s ease, color 0.15s ease;
@@ -116,12 +128,12 @@
   border-color: #92400e;
 }
 
-.orientation-face-front { transform: translateZ(32px); }
-.orientation-face-back { transform: rotateY(180deg) translateZ(32px); }
-.orientation-face-right { transform: rotateY(90deg) translateZ(32px); }
-.orientation-face-left { transform: rotateY(-90deg) translateZ(32px); }
-.orientation-face-top { transform: rotateX(90deg) translateZ(32px); }
-.orientation-face-bottom { transform: rotateX(-90deg) translateZ(32px); }
+.orientation-face-front { transform: translateZ(22px); }
+.orientation-face-back { transform: rotateY(180deg) translateZ(22px); }
+.orientation-face-right { transform: rotateY(90deg) translateZ(22px); }
+.orientation-face-left { transform: rotateY(-90deg) translateZ(22px); }
+.orientation-face-top { transform: rotateX(90deg) translateZ(22px); }
+.orientation-face-bottom { transform: rotateX(-90deg) translateZ(22px); }
 
 .part-tree {
   max-height: 420px;
@@ -283,6 +295,7 @@
   }
 
   .three-stage {
+    height: 480px;
     min-height: 480px;
   }
 }

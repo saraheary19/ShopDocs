@@ -39,8 +39,8 @@ const rectDimGroup = document.getElementById("rectDimGroup");
 const propRectWidth = document.getElementById("propRectWidth");
 const propRectHeight = document.getElementById("propRectHeight");
 const btnApplyRectDim = document.getElementById("btnApplyRectDim");
-const roleGroup = document.getElementById("roleGroup");
-const propRole = document.getElementById("propRole");
+const standardHeightOption = document.getElementById("standardHeightOption");
+const chkStandardHeight = document.getElementById("chkStandardHeight");
 const cabinetTypeGroup = document.getElementById("cabinetTypeGroup");
 const propCabinetType = document.getElementById("propCabinetType");
 const cabinetRunGroup = document.getElementById("cabinetRunGroup");
@@ -94,6 +94,26 @@ const CABINET_LABELS = {
   upper_wall: "Upper Wall",
 };
 
+const REFERENCE_THICKNESS_PX = (4 * 20) / 12;
+
+const STANDARD_CABINET_HEIGHT_IN = {
+  base_doors: 34.5,
+  sink_base: 34.5,
+  drawer_3: 30,
+  drawer_4: 34.5,
+  open_shelf: 34.5,
+  tall_pantry: 84,
+  upper_wall: 30,
+};
+
+function applyStandardCabinetHeight(el) {
+  const cabinetType = el.cabinetType || "base_doors";
+  const heightIn = STANDARD_CABINET_HEIGHT_IN[cabinetType] || STANDARD_CABINET_HEIGHT_IN.base_doors;
+  const parsed = parseDimensionToPx(`${heightIn} in`, "in");
+  el.h = parsed.px;
+  el.heightLabel = formatPxToDim(parsed.px, projectMeta?.units || "ft");
+}
+
 function getCabinetSections(el) {
   if (Array.isArray(el.cabinetSections) && el.cabinetSections.length > 0) return el.cabinetSections;
   return [{
@@ -115,7 +135,7 @@ function drawCabinetSchematic(el) {
   ctx.save();
   ctx.strokeStyle = "rgba(180, 83, 9, 0.35)";
   ctx.setLineDash([4, 3]);
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1.5;
 
   const sections = getCabinetSections(el);
   let sectionX = el.x;
@@ -524,26 +544,29 @@ function drawElement(el, isSelected) {
     : "#231f1c";
   ctx.strokeStyle = accent;
   ctx.fillStyle = accent;
-  ctx.lineWidth = isSelected ? 2.5 : role !== "cabinet" ? 2.5 : 1.75;
+  ctx.lineWidth = role !== "cabinet"
+    ? REFERENCE_THICKNESS_PX
+    : isSelected
+    ? 2.5
+    : 1.75;
 
   if (el.type === "line") {
-    if (role === "floor") ctx.setLineDash([8, 4]);
     ctx.beginPath();
     ctx.moveTo(el.x1, el.y1);
     ctx.lineTo(el.x2, el.y2);
     ctx.stroke();
-    ctx.setLineDash([]);
 
     const lenPx = Math.hypot(el.x2 - el.x1, el.y2 - el.y1);
     const dimText = el.dimensionLabel || formatPxToDim(lenPx, projectMeta?.units || "ft");
-    const roleTag = role === "floor" ? "[FLOOR] " : role === "wall" ? "[WALL] " : "";
     const equalTag = el.equalLengthOfId ? "= " : "";
-    const label = `${equalTag}${roleTag}${dimText}`;
+    const label = role === "cabinet" ? `${equalTag}${dimText}` : "";
     const mx = (el.x1 + el.x2) / 2;
     const my = (el.y1 + el.y2) / 2 - 8;
-    ctx.font = "600 12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = role === "wall" ? "#475569" : "#b45309";
-    ctx.fillText(label, mx + 4, my);
+    if (label) {
+      ctx.font = "600 12px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = role === "wall" ? "#475569" : "#b45309";
+      ctx.fillText(label, mx + 4, my);
+    }
   } else if (el.type === "rect") {
     ctx.fillStyle = isSelected
       ? "rgba(180, 83, 9, 0.08)"
@@ -557,11 +580,12 @@ function drawElement(el, isSelected) {
 
     const wLabel = el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft");
     const hLabel = el.heightLabel || el.lengthLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
-    const roleTag = role === "floor" ? "[FLOOR] " : role === "wall" ? "[WALL] " : "";
     if (role === "cabinet") drawCabinetSchematic(el);
-    ctx.font = "600 12px ui-monospace, Consolas, monospace";
-    ctx.fillStyle = role === "wall" ? "#475569" : "#b45309";
-    ctx.fillText(`${roleTag}${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
+    if (role === "cabinet") {
+      ctx.font = "600 12px ui-monospace, Consolas, monospace";
+      ctx.fillStyle = "#b45309";
+      ctx.fillText(`${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
+    }
     if (role === "cabinet" && el.h >= 34) {
       const cabLabel = CABINET_LABELS[el.cabinetType || "base_doors"] || "Base (Doors)";
       ctx.font = "600 11px -apple-system, Segoe UI, sans-serif";
@@ -665,14 +689,17 @@ function syncInspector() {
     rectDimGroup.style.display = "flex";
     propRectWidth.value = el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft");
     propRectHeight.value = el.heightLabel || el.lengthLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
+    const isCabinet = (el.role || "cabinet") === "cabinet";
+    standardHeightOption.style.display = isCabinet ? "flex" : "none";
+    chkStandardHeight.checked = Boolean(el.useStandardHeight);
+    propRectHeight.readOnly = isCabinet && el.useStandardHeight;
   } else {
     dimensionGroup.style.display = "none";
     rectDimGroup.style.display = "none";
+    standardHeightOption.style.display = "none";
   }
 
   if (el.type === "line" || el.type === "rect") {
-    roleGroup.style.display = "flex";
-    propRole.value = el.role || "cabinet";
     if (el.type === "rect" && (el.role || "cabinet") === "cabinet") {
       cabinetTypeGroup.style.display = "flex";
       propCabinetType.value = el.cabinetType || "base_doors";
@@ -697,7 +724,6 @@ function syncInspector() {
       cabinetRunGroup.style.display = "none";
     }
   } else {
-    roleGroup.style.display = "none";
     cabinetTypeGroup.style.display = "none";
     cabinetRunGroup.style.display = "none";
   }
@@ -801,8 +827,9 @@ canvas.addEventListener("mousedown", (e) => {
   isDrawing = true;
   pt = snapPoint(pt);
   dragStart = pt;
-  if (activeTool === "line") {
+  if (activeTool === "line" || activeTool === "wall" || activeTool === "floor") {
     draftElement = { id: uid(), type: "line", x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
+    if (activeTool === "wall" || activeTool === "floor") draftElement.role = activeTool;
   } else if (activeTool === "rect") {
     draftElement = { id: uid(), type: "rect", x: pt.x, y: pt.y, w: 0, h: 0 };
   } else if (activeTool === "circle") {
@@ -935,15 +962,30 @@ btnApplyRectDim.addEventListener("click", () => {
   if (!el || el.type !== "rect") return;
   const parsedW = parseDimensionToPx(propRectWidth.value, projectMeta?.units || "ft");
   const parsedH = parseDimensionToPx(propRectHeight.value, projectMeta?.units || "ft");
-  if (!parsedW || !parsedH) {
+  if (!parsedW || (!el.useStandardHeight && !parsedH)) {
     showNotice("Enter valid positive Width and Height like '36 in' and '34.5 in'.", true);
     return;
   }
   pushUndoSnapshot();
   el.w = parsedW.px;
-  el.h = parsedH.px;
   el.widthLabel = parsedW.label;
-  el.heightLabel = parsedH.label;
+  if (el.useStandardHeight) {
+    applyStandardCabinetHeight(el);
+  } else {
+    el.h = parsedH.px;
+    el.heightLabel = parsedH.label;
+  }
+  renderAll();
+});
+
+chkStandardHeight.addEventListener("change", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "rect" || (el.role || "cabinet") !== "cabinet") return;
+  pushUndoSnapshot();
+  el.useStandardHeight = chkStandardHeight.checked;
+  propRectHeight.readOnly = el.useStandardHeight;
+  if (el.useStandardHeight) applyStandardCabinetHeight(el);
+  propRectHeight.value = el.heightLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
   renderAll();
 });
 
@@ -955,19 +997,12 @@ btnApplyText.addEventListener("click", () => {
   renderAll();
 });
 
-propRole.addEventListener("change", () => {
-  const el = getSingleSelected();
-  if (!el || (el.type !== "line" && el.type !== "rect")) return;
-  pushUndoSnapshot();
-  el.role = propRole.value;
-  renderAll();
-});
-
 propCabinetType.addEventListener("change", () => {
   const el = getSingleSelected();
   if (!el || el.type !== "rect") return;
   pushUndoSnapshot();
   el.cabinetType = propCabinetType.value;
+  if (el.useStandardHeight) applyStandardCabinetHeight(el);
   renderAll();
 });
 
@@ -1023,6 +1058,7 @@ btnApplyCabinetRun.addEventListener("click", () => {
     widthRatio: parsedWidths[idx].px / el.w,
   }));
   el.cabinetType = el.cabinetSections[0].cabinetType;
+  if (el.useStandardHeight) applyStandardCabinetHeight(el);
   propCabinetCount.value = String(el.cabinetSections.length);
   renderAll();
 });

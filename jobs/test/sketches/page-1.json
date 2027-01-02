@@ -3,5 +3,62 @@
   "id": "c68075e2-f835-4047-8ceb-e277fbb2a5f0",
   "pageNumber": 1,
   "title": "Page 1",
-  "elements": []
+  "elements": [
+    {
+      "id": "f1782150-1a1b-4c6a-a201-1794371749ed",
+      "type": "rect",
+      "x": 120,
+      "y": 40,
+      "w": 400,
+      "h": 50,
+      "cabinetType": "upper_wall",
+      "useStandardHeight": true,
+      "heightLabel": "30.0 in"
+    },
+    {
+      "id": "0744a444-17f6-4c36-bca8-b8d3c09571da",
+      "type": "rect",
+      "x": 120,
+      "y": 140,
+      "w": 400,
+      "h": 57.5,
+      "useStandardHeight": true,
+      "heightLabel": "34.5 in"
+    },
+    {
+      "id": "409be61a-08f9-4c9a-acc0-6571ccb81a87",
+      "type": "line",
+      "x1": 520,
+      "y1": 90,
+      "x2": 520,
+      "y2": 140
+    },
+    {
+      "id": "0dcc2eda-dfcf-40df-b74e-a9ce3728d9c2",
+      "type": "rect",
+      "x": 95,
+      "y": 40,
+      "w": 25,
+      "h": 157.5,
+      "role": "wall"
+    },
+    {
+      "id": "763fccc2-ece3-4da2-a14d-d62f36f94d88",
+      "type": "rect",
+      "x": 520,
+      "y": 40,
+      "w": 20,
+      "h": 157.5,
+      "role": "wall"
+    },
+    {
+      "id": "f7a6770b-02e4-4476-bd72-016063e1966a",
+      "type": "rect",
+      "x": 95,
+      "y": 197.5,
+      "w": 445,
+      "h": 22.5,
+      "role": "floor"
+    }
+  ]
 }
