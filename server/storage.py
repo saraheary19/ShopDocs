@@ -352,13 +352,14 @@ class ProjectStore:
         cab_idx = 1
         wall_idx = 1
         floor_idx = 1
+        room_reference_thickness_in = 4.0
 
         for page_title, el in floor_lines:
             x1, x2 = float(el.get("x1", 0)), float(el.get("x2", 0))
             y1, y2 = float(el.get("y1", 0)), float(el.get("y2", 0))
             w_in = max(12.0, round(abs(x2 - x1) * px_to_in, 2))
             x_in = round(min(x1, x2) * px_to_in, 2)
-            y_in = round((baseline_y - max(y1, y2)) * px_to_in, 2) - 1.0
+            y_in = round((baseline_y - max(y1, y2)) * px_to_in, 2) - room_reference_thickness_in
             parts.append(
                 {
                     "id": str(uuid.uuid4()),
@@ -370,7 +371,7 @@ class ProjectStore:
                     "z": -4.0,
                     "width": w_in,
                     "length": max(60.0, float(default_depth_in) * 2.5),
-                    "height": 1.0,
+                    "height": room_reference_thickness_in,
                     "material": "Room Surface",
                     "color": "#d6c7b2",
                     "notes": f"Floor reference from {page_title}",
@@ -445,11 +446,11 @@ class ProjectStore:
                         "name": f"Floor_{floor_idx:02d}",
                         "type": "Floor",
                         "x": x_in,
-                        "y": y_in - 1.0,
+                        "y": y_in - room_reference_thickness_in,
                         "z": -4.0,
                         "width": w_in,
                         "length": max(60.0, float(default_depth_in) * 2.5),
-                        "height": max(1.0, h_in),
+                        "height": room_reference_thickness_in,
                         "material": "Room Surface",
                         "color": "#d6c7b2",
                         "notes": f"Floor from {page_title}",

@@ -6,10 +6,11 @@ import "./model3d.css";
 
 const API_ROOT = "";
 
+// Cabinet fronts, faceframes, and drawer fronts are generated at negative Z.
 const VIEW_DEFINITIONS = {
   iso: { label: "Isometric", direction: new THREE.Vector3(1, 0.72, -1) },
-  front: { label: "Front", direction: new THREE.Vector3(0, 0, 1) },
-  back: { label: "Back", direction: new THREE.Vector3(0, 0, -1) },
+  front: { label: "Front", direction: new THREE.Vector3(0, 0, -1) },
+  back: { label: "Back", direction: new THREE.Vector3(0, 0, 1) },
   left: { label: "Left", direction: new THREE.Vector3(-1, 0, 0) },
   right: { label: "Right", direction: new THREE.Vector3(1, 0, 0) },
   top: { label: "Top", direction: new THREE.Vector3(0, 1, 0) },
@@ -19,6 +20,11 @@ const VIEW_DEFINITIONS = {
 for (const view of Object.values(VIEW_DEFINITIONS)) view.direction.normalize();
 
 function OrientationCube({ activeView, onView }) {
+  const [rotation, setRotation] = useState({ x: -24, y: -35 });
+  const [position, setPosition] = useState({ x: 12, y: 12 });
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
+  const cubeRef = useRef(null);
   const faces = [
     ["front", "Front"],
     ["back", "Back"],
@@ -27,15 +33,125 @@ function OrientationCube({ activeView, onView }) {
     ["top", "Top"],
     ["bottom", "Bottom"],
   ];
+
+  useEffect(() => {
+    const updateClickableFaces = () => {
+      const cube = cubeRef.current;
+      if (!cube) return;
+      const faceElements = Array.from(cube.querySelectorAll(".orientation-face"));
+      for (const face of faceElements) face.style.pointerEvents = "auto";
+      requestAnimationFrame(() => {
+        for (const face of faceElements) {
+          const rect = face.getBoundingClientRect();
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          face.style.pointerEvents = hit === face ? "auto" : "none";
+        }
+      });
+    };
+    updateClickableFaces();
+  }, [rotation]);
+
+  const startCubeDrag = (event) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      kind: "cube",
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      rotationX: rotation.x,
+      rotationY: rotation.y,
+      moved: false,
+    };
+  };
+
+  const startWidgetDrag = (event) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      kind: "widget",
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      positionX: position.x,
+      positionY: position.y,
+      moved: false,
+    };
+  };
+
+  const handleDrag = (event) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    if (Math.abs(deltaX) + Math.abs(deltaY) > 3) drag.moved = true;
+    if (drag.kind === "cube") {
+      setRotation({
+        x: Math.max(-180, Math.min(180, drag.rotationX - deltaY * 0.45)),
+        y: drag.rotationY + deltaX * 0.45,
+      });
+    } else {
+      setPosition({
+        x: Math.max(8, drag.positionX + deltaX),
+        y: Math.max(8, drag.positionY + deltaY),
+      });
+    }
+  };
+
+  const endDrag = (event) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    suppressClickRef.current = drag.moved;
+    dragRef.current = null;
+    window.setTimeout(() => { suppressClickRef.current = false; }, drag.kind === "cube" ? 250 : 0);
+  };
+
+  const selectFace = (view, event) => {
+    const drag = dragRef.current;
+    if (drag?.kind === "cube" && drag.pointerId === event.pointerId) {
+      if (!drag.moved) onView(view);
+      suppressClickRef.current = true;
+      window.setTimeout(() => { suppressClickRef.current = false; }, 250);
+    }
+  };
+
   return (
-    <div className="orientation-cube-wrap">
-      <div className="orientation-cube-label">View</div>
-      <div className="orientation-cube" aria-label="Standard model views">
+    <div
+      className="orientation-cube-wrap"
+      style={{ left: position.x, top: position.y, right: "auto", bottom: "auto" }}
+    >
+      <div
+        className="orientation-cube-label"
+        title="Drag to move the orientation cube"
+        onPointerDown={startWidgetDrag}
+        onPointerMove={handleDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
+        View
+      </div>
+      <div
+        className="orientation-cube"
+        ref={cubeRef}
+        aria-label="Standard model views"
+        style={{ transform: `rotateX(${rotation.x}deg) rotateY(${rotation.y}deg)` }}
+        onPointerMove={handleDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+      >
         {faces.map(([view, label]) => (
           <button
             key={view}
             className={`orientation-face orientation-face-${view} ${activeView === view ? "active" : ""}`}
-            onClick={() => onView(view)}
+            onPointerDown={startCubeDrag}
+            onPointerUp={(event) => selectFace(view, event)}
+            onClick={(event) => {
+              if (suppressClickRef.current) {
+                event.preventDefault();
+                return;
+              }
+              onView(view);
+            }}
             title={`${label} view`}
             aria-label={`${label} view`}
           >
@@ -216,7 +332,7 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady, onView
       const distance = radius * 4;
       camera.up.set(0, 1, 0);
       controls.target.copy(center);
-      camera.position.copy(center).add(viewDirection.multiplyScalar(distance));
+      camera.position.copy(center).add(viewDirection.clone().multiplyScalar(distance));
       camera.lookAt(controls.target);
       camera.updateMatrixWorld(true);
       const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -243,7 +359,7 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady, onView
       const targetOffset = viewHeight * 0.08;
       const viewTarget = center.clone().sub(up.multiplyScalar(targetOffset));
       controls.target.copy(viewTarget);
-      camera.position.copy(viewTarget).add(viewDirection.multiplyScalar(distance));
+      camera.position.copy(viewTarget).add(viewDirection.clone().multiplyScalar(distance));
       camera.lookAt(viewTarget);
       camera.left = -viewHeight * aspect / 2;
       camera.right = viewHeight * aspect / 2;
@@ -520,7 +636,14 @@ function App() {
           <ul className="nav-list">
             <li><a href="index.html">1. Project Hub</a></li>
             <li><a href={project ? `sketch.html?job=${encodeURIComponent(project.slug)}` : "sketch.html"}>2. 2D Sketch</a></li>
-            <li><a className="active" href="model3d.html">3. 3D Model View</a></li>
+            <li><a className="active" href={project ? `model3d.html?job=${encodeURIComponent(project.slug)}` : "model3d.html"}>3. 3D Model View</a></li>
+            <li><a className="disabled" href="#">4. Floor Plan (Next)</a></li>
+            <li><a className="disabled" href="#">5. Exploded View (Next)</a></li>
+            <li><a className="disabled" href="#">6. Cut List (Next)</a></li>
+            <li><a className="disabled" href="#">7. Heuristic Layout (Next)</a></li>
+            <li><a className="disabled" href="#">8. Material Buy List (Next)</a></li>
+            <li><a className="disabled" href="#">9. Materials Catalog (Next)</a></li>
+            <li><a className="disabled" href="#">10. Build Book (Next)</a></li>
           </ul>
         </nav>
         <main className="content">

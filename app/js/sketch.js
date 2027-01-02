@@ -41,8 +41,6 @@ const propRectHeight = document.getElementById("propRectHeight");
 const btnApplyRectDim = document.getElementById("btnApplyRectDim");
 const standardHeightOption = document.getElementById("standardHeightOption");
 const chkStandardHeight = document.getElementById("chkStandardHeight");
-const cabinetTypeGroup = document.getElementById("cabinetTypeGroup");
-const propCabinetType = document.getElementById("propCabinetType");
 const cabinetRunGroup = document.getElementById("cabinetRunGroup");
 const propCabinetCount = document.getElementById("propCabinetCount");
 const btnDivideCabinetRun = document.getElementById("btnDivideCabinetRun");
@@ -586,12 +584,6 @@ function drawElement(el, isSelected) {
       ctx.fillStyle = "#b45309";
       ctx.fillText(`${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
     }
-    if (role === "cabinet" && el.h >= 34) {
-      const cabLabel = CABINET_LABELS[el.cabinetType || "base_doors"] || "Base (Doors)";
-      ctx.font = "600 11px -apple-system, Segoe UI, sans-serif";
-      ctx.fillStyle = "#6e655c";
-      ctx.fillText(cabLabel, el.x + 6, el.y + 32);
-    }
   } else if (el.type === "circle") {
     ctx.beginPath();
     ctx.arc(el.cx, el.cy, el.r, 0, Math.PI * 2);
@@ -701,8 +693,6 @@ function syncInspector() {
 
   if (el.type === "line" || el.type === "rect") {
     if (el.type === "rect" && (el.role || "cabinet") === "cabinet") {
-      cabinetTypeGroup.style.display = "flex";
-      propCabinetType.value = el.cabinetType || "base_doors";
       cabinetRunGroup.style.display = "flex";
       const sections = getCabinetSections(el);
       propCabinetCount.value = String(sections.length);
@@ -720,11 +710,9 @@ function syncInspector() {
         `)
         .join("");
     } else {
-      cabinetTypeGroup.style.display = "none";
       cabinetRunGroup.style.display = "none";
     }
   } else {
-    cabinetTypeGroup.style.display = "none";
     cabinetRunGroup.style.display = "none";
   }
 
@@ -994,15 +982,6 @@ btnApplyText.addEventListener("click", () => {
   if (!el) return;
   pushUndoSnapshot();
   el.text = propText.value;
-  renderAll();
-});
-
-propCabinetType.addEventListener("change", () => {
-  const el = getSingleSelected();
-  if (!el || el.type !== "rect") return;
-  pushUndoSnapshot();
-  el.cabinetType = propCabinetType.value;
-  if (el.useStandardHeight) applyStandardCabinetHeight(el);
   renderAll();
 });
 

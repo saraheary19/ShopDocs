@@ -166,6 +166,10 @@ class TestProjectStore(unittest.TestCase):
         self.assertIn("Cabinet Carcass", types)
         self.assertIn("Faceframe", types)
         self.assertIn("Countertop", types)
+        floor = next(part for part in generated["model"]["parts"] if part["type"] == "Floor")
+        wall = next(part for part in generated["model"]["parts"] if part["type"] == "Wall")
+        self.assertEqual(floor["height"], 4.0)
+        self.assertEqual(wall["length"], 4.0)
 
     def test_base_cabinet_doors_stay_within_carcass(self) -> None:
         created = self.store.create_project("Door Cabinet", units="in")
