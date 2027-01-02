@@ -37,6 +37,34 @@ class TestProjectStore(unittest.TestCase):
         self.assertEqual(listed[0]["name"], "Kitchen Base Run")
         self.assertEqual(listed[0]["pageCount"], 1)
 
+    def test_update_project_base_to_upper_clearance(self) -> None:
+        created = self.store.create_project("Upper Cabinets", units="in")
+        slug = created["project"]["slug"]
+        self.assertEqual(created["project"]["baseToUpperClearance"]["mode"], "standard")
+
+        updated = self.store.update_project(
+            slug,
+            {
+                "baseToUpperClearance": {
+                    "mode": "custom",
+                    "standardInches": 18,
+                    "customInches": 20,
+                },
+            },
+        )
+        self.assertEqual(updated["project"]["baseToUpperClearance"]["customInches"], 20)
+
+        with self.assertRaises(ValidationError):
+            self.store.update_project(
+                slug,
+                {
+                    "baseToUpperClearance": {
+                        "mode": "custom",
+                        "customInches": -1,
+                    },
+                },
+            )
+
     def test_save_multi_page_sketches_and_command_log(self) -> None:
         created = self.store.create_project("Shop Cabinet", units="ft")
         slug = created["project"]["slug"]
@@ -163,6 +191,68 @@ class TestProjectStore(unittest.TestCase):
         # Reject invalid 3D height <= 0
         with self.assertRaises(ValidationError):
             self.store.save_model(slug, {"parts": [{"name": "Bad", "width": 36, "length": 24, "height": 0}]})
+
+    def test_generate_3d_places_upper_cabinets_at_configured_clearance(self) -> None:
+        created = self.store.create_project("Kitchen Upper", units="in")
+        slug = created["project"]["slug"]
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Elevation",
+                "elements": [
+                    {
+                        "type": "rect",
+                        "x": 20,
+                        "y": 20,
+                        "w": 60,
+                        "h": 57.5,
+                        "cabinetType": "base_doors",
+                    },
+                    {
+                        "type": "rect",
+                        "x": 20,
+                        "y": 80,
+                        "w": 60,
+                        "h": 50,
+                        "cabinetType": "upper_wall",
+                    },
+                ],
+            }],
+        )
+
+        standard = self.store.generate_3d_from_sketches(slug)
+        base_side = next(
+            part for part in standard["model"]["parts"]
+            if part["name"] == "Cabinet_01_Side_Left"
+        )
+        upper_side = next(
+            part for part in standard["model"]["parts"]
+            if part["name"] == "Cabinet_02_Side_Left"
+        )
+        self.assertEqual(upper_side["y"], 54)
+        self.assertEqual(upper_side["z"], 12)
+        self.assertEqual(
+            upper_side["z"] + upper_side["length"],
+            base_side["z"] + base_side["length"],
+        )
+
+        self.store.update_project(
+            slug,
+            {
+                "baseToUpperClearance": {
+                    "mode": "custom",
+                    "standardInches": 18,
+                    "customInches": 20,
+                },
+            },
+        )
+        custom = self.store.generate_3d_from_sketches(slug)
+        upper_side = next(
+            part for part in custom["model"]["parts"]
+            if part["name"] == "Cabinet_02_Side_Left"
+        )
+        self.assertEqual(upper_side["y"], 56)
+        self.assertEqual(upper_side["z"], 12)
 
     def test_generate_3d_floor_and_wall_from_2d_roles(self) -> None:
         created = self.store.create_project("Room Context", units="in")
@@ -339,6 +429,7 @@ class TestProjectStore(unittest.TestCase):
                     "y": 20,
                     "w": 120,
                     "h": 57.5,
+                    "name": "Kitchen Base Run",
                     "role": "cabinet",
                     "cabinetSections": [
                         {"widthRatio": 0.25, "cabinetType": "base_doors"},
@@ -355,6 +446,7 @@ class TestProjectStore(unittest.TestCase):
         ]
         self.assertEqual(len(toe_kicks), 2)
         self.assertEqual([part["width"] for part in toe_kicks], [18.0, 54.0])
+        self.assertTrue(all(part["assemblyName"] == "Kitchen Base Run" for part in generated["model"]["parts"]))
 
     def test_generate_3d_matches_faceframe_and_drawers_to_cabinet(self) -> None:
         created = self.store.create_project("Drawer Cabinet", units="in")

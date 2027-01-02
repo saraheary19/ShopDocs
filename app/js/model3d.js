@@ -334,7 +334,8 @@ function pickPartAt(sx, sy) {
 }
 
 function getPartCabinetNumber(part) {
-  const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+  const match = part.name.match(/(?:^|_)Cabinet_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
     || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
     || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
     || part.name.match(/Slide_Mount_(\d+)/i)
@@ -349,18 +350,18 @@ function getPartHierarchy(part) {
   const name = part.name.toLowerCase();
   const type = (part.type || "").toLowerCase();
   let root = "Cabinets";
-  let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
-  let category = part.type || "Other";
+  let cabinet = part.assemblyName || (cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Cabinet Parts");
+  let category = part.type || "General";
 
-  if (name.includes("upper")) {
+  if (!part.assemblyName && name.includes("upper")) {
     cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
-  } else if (name.includes("base")) {
+  } else if (!part.assemblyName && name.includes("base")) {
     cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
   } else if (type === "countertop") {
-    root = "Room";
+    root = "Cabinets";
     cabinet = "Countertop";
   } else if (type === "toe kick" || type === "seam panel") {
-    root = "Room";
+    root = "Cabinets";
     cabinet = "Toe Kicks";
   } else if (type === "wall" || type === "floor") {
     root = "Room";
@@ -369,9 +370,8 @@ function getPartHierarchy(part) {
 
   if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
   else if (type === "faceframe") category = "Faceframe";
-  else if (type === "back panel") category = "Back Panels";
   else if (type === "brace" || type === "slide mount") category = "Braces";
-  else if (type === "cabinet carcass") category = "Carcass";
+  else if (type === "cabinet carcass" || type === "back panel") category = "Carcass";
   else if (type === "door") category = "Doors";
   return { root, cabinet, category };
 }
@@ -390,7 +390,8 @@ function renderPartList() {
       .replaceAll('"', "&quot;");
 
   const getCabinetNumber = (part) => {
-    const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+    const match = part.name.match(/(?:^|_)Cabinet_(\d+)/i)
+      || part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
       || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
       || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
       || part.name.match(/Slide_Mount_(\d+)/i)
@@ -408,8 +409,8 @@ function renderPartList() {
     const name = part.name.toLowerCase();
     const type = (part.type || "").toLowerCase();
     let root = "Cabinets";
-    let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
-    let category = part.type || "Other";
+    let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Cabinet Parts";
+    let category = part.type || "General";
 
     if (name.includes("upper")) {
       root = "Cabinets";
@@ -417,10 +418,10 @@ function renderPartList() {
     } else if (name.includes("base")) {
       cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
     } else if (type === "countertop") {
-      root = "Room";
+      root = "Cabinets";
       cabinet = "Countertop";
     } else if (type === "toe kick" || type === "seam panel") {
-      root = "Room";
+      root = "Cabinets";
       cabinet = "Toe Kicks";
     } else if (type === "wall" || type === "floor") {
       root = "Room";
@@ -429,9 +430,8 @@ function renderPartList() {
 
     if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
     else if (type === "faceframe") category = "Faceframe";
-    else if (type === "back panel") category = "Back Panels";
     else if (type === "brace" || type === "slide mount") category = "Braces";
-    else if (type === "cabinet carcass") category = "Carcass";
+    else if (type === "cabinet carcass" || type === "back panel") category = "Carcass";
     else if (type === "door") category = "Doors";
     return { root, cabinet, category };
   };

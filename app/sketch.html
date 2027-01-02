@@ -72,6 +72,21 @@
         </span>
       </div>
 
+      <div class="toolbar" id="upperClearanceControl" style="justify-content:flex-start;">
+        <strong style="font-size:12px;">Base-to-upper clearance</strong>
+        <label class="badge" style="display:flex; gap:4px; align-items:center; cursor:pointer;">
+          <input id="radUpperClearanceStandard" type="radio" name="upperClearanceMode" value="standard" checked />
+          Standard (<span id="standardUpperClearanceLabel">18 in</span>)
+        </label>
+        <label class="badge" style="display:flex; gap:4px; align-items:center; cursor:pointer;">
+          <input id="radUpperClearanceCustom" type="radio" name="upperClearanceMode" value="custom" />
+          Custom
+        </label>
+        <input id="upperClearanceCustom" class="input-wire mono" type="text" placeholder="e.g. 18 in"
+          aria-label="Custom base-to-upper clearance" style="width:110px;" disabled />
+        <button id="btnApplyUpperClearance" class="btn" type="button">Apply Clearance</button>
+      </div>
+
       <div class="split-main">
         <div class="canvas-wrap">
           <canvas id="sketchCanvas" width="900" height="520"></canvas>
@@ -95,6 +110,15 @@
             <div class="field">
               <label>Element</label>
               <input id="propType" class="input-wire mono" type="text" readonly />
+            </div>
+
+            <div class="field">
+              <label>Element Name</label>
+              <div style="display:flex; gap:6px;">
+                <input id="propElementName" class="input-wire mono" type="text"
+                  placeholder="e.g. Kitchen Base Run" style="flex:1;" />
+                <button id="btnApplyElementName" class="btn" type="button">Apply</button>
+              </div>
             </div>
 
             <div id="dimensionGroup" class="field">

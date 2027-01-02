@@ -39,7 +39,8 @@
           "cabinetType": "upper_wall",
           "widthRatio": 0.25
         }
-      ]
+      ],
+      "name": "TopCabinets"
     },
     {
       "id": "0744a444-17f6-4c36-bca8-b8d3c09571da",
@@ -82,7 +83,12 @@
       },
       "rightWall": {
         "heightIn": 96
-      }
+      },
+      "cabinetDividerRatios": [
+        null,
+        0.4857513985568517
+      ],
+      "name": "Base Cabinets"
     },
     {
       "id": "409be61a-08f9-4c9a-acc0-6571ccb81a87",

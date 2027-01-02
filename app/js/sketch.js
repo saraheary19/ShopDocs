@@ -1,4 +1,4 @@
-import { getProject, listProjects, saveSketches } from "./api.js";
+import { getProject, listProjects, saveSketches, updateProject } from "./api.js";
 
 const PX_PER_FT = 20;
 
@@ -23,6 +23,11 @@ const pageTabs = document.getElementById("pageTabs");
 const chkSnap = document.getElementById("chkSnap");
 const chkEqualLength = document.getElementById("chkEqualLength");
 const snapStatus = document.getElementById("snapStatus");
+const radUpperClearanceStandard = document.getElementById("radUpperClearanceStandard");
+const radUpperClearanceCustom = document.getElementById("radUpperClearanceCustom");
+const upperClearanceCustom = document.getElementById("upperClearanceCustom");
+const standardUpperClearanceLabel = document.getElementById("standardUpperClearanceLabel");
+const btnApplyUpperClearance = document.getElementById("btnApplyUpperClearance");
 
 const noSelectionMsg = document.getElementById("noSelectionMsg");
 const multiSelectionMsg = document.getElementById("multiSelectionMsg");
@@ -31,6 +36,8 @@ const btnDeleteSelected = document.getElementById("btnDeleteSelected");
 const btnClearSelection = document.getElementById("btnClearSelection");
 const inspectorFields = document.getElementById("inspectorFields");
 const propType = document.getElementById("propType");
+const propElementName = document.getElementById("propElementName");
+const btnApplyElementName = document.getElementById("btnApplyElementName");
 const dimensionGroup = document.getElementById("dimensionGroup");
 const dimensionLabel = document.getElementById("dimensionLabel");
 const propDimension = document.getElementById("propDimension");
@@ -460,6 +467,36 @@ function formatPxToDim(px, unit = "ft") {
   return `${feet.toFixed(2)} ft`;
 }
 
+function parseClearanceToInches(input) {
+  const match = String(input || "").trim().toLowerCase().match(/^([0-9]+(?:\.[0-9]+)?)\s*(ft|in|mm|cm|'|")?$/);
+  if (!match) return null;
+  const value = parseFloat(match[1]);
+  const unit = match[2] === "'" ? "ft" : match[2] === '"' ? "in" : (match[2] || projectMeta?.units || "ft");
+  if (unit === "ft") return value * 12;
+  if (unit === "in") return value;
+  if (unit === "cm") return value / 2.54;
+  if (unit === "mm") return value / 25.4;
+  return null;
+}
+
+function configureUpperClearanceControls() {
+  const setting = projectMeta?.baseToUpperClearance || {};
+  const standardInches = Number(setting.standardInches) || 18;
+  standardUpperClearanceLabel.textContent = formatPxToDim(
+    (standardInches / 12) * PX_PER_FT,
+    projectMeta?.units || "ft",
+  );
+
+  const customInches = Number(setting.customInches);
+  const isCustom = setting.mode === "custom";
+  radUpperClearanceStandard.checked = !isCustom;
+  radUpperClearanceCustom.checked = isCustom;
+  upperClearanceCustom.disabled = !isCustom;
+  upperClearanceCustom.value = isCustom && customInches >= 0
+    ? formatPxToDim((customInches / 12) * PX_PER_FT, projectMeta?.units || "ft")
+    : formatPxToDim((standardInches / 12) * PX_PER_FT, projectMeta?.units || "ft");
+}
+
 function getCanvasPoint(evt) {
   const rect = canvas.getBoundingClientRect();
   const scaleX = canvas.width / rect.width;
@@ -833,6 +870,7 @@ function syncInspector() {
   noSelectionMsg.style.display = "none";
   inspectorFields.style.display = "block";
   propType.value = `${el.type.toUpperCase()} (${el.id.slice(0, 8)})`;
+  propElementName.value = el.name || "";
 
   if (el.type === "line" || el.type === "circle") {
     dimensionGroup.style.display = "flex";
@@ -1200,6 +1238,16 @@ btnApplyRectDim.addEventListener("click", () => {
   renderAll();
 });
 
+btnApplyElementName.addEventListener("click", () => {
+  const el = getSingleSelected();
+  if (!el) return;
+  pushUndoSnapshot();
+  const name = propElementName.value.trim();
+  if (name) el.name = name;
+  else delete el.name;
+  renderAll();
+});
+
 chkStandardHeight.addEventListener("change", () => {
   const el = getSingleSelected();
   if (!el || el.type !== "rect" || (el.role || "cabinet") !== "cabinet") return;
@@ -1520,6 +1568,42 @@ btnClearSketch.addEventListener("click", () => {
 btnUndo.addEventListener("click", undo);
 btnRedo.addEventListener("click", redo);
 btnSave.addEventListener("click", savePages);
+radUpperClearanceStandard.addEventListener("change", () => {
+  upperClearanceCustom.disabled = true;
+});
+radUpperClearanceCustom.addEventListener("change", () => {
+  upperClearanceCustom.disabled = false;
+  upperClearanceCustom.focus();
+});
+btnApplyUpperClearance.addEventListener("click", async () => {
+  if (!activeSlug) return;
+  const mode = radUpperClearanceCustom.checked ? "custom" : "standard";
+  let customInches = null;
+  if (mode === "custom") {
+    customInches = parseClearanceToInches(upperClearanceCustom.value);
+    if (customInches === null || customInches < 0) {
+      showNotice("Enter a valid base-to-upper clearance, such as 18 in or 1.5 ft.", true);
+      return;
+    }
+  }
+
+  try {
+    const updated = await updateProject(activeSlug, {
+      baseToUpperClearance: {
+        mode,
+        standardInches: 18,
+        customInches,
+      },
+    });
+    projectMeta = updated.project;
+    configureUpperClearanceControls();
+    showNotice(mode === "standard"
+      ? "Using the 18 in standard base-to-upper clearance."
+      : `Using a ${formatPxToDim((customInches / 12) * PX_PER_FT, projectMeta.units)} base-to-upper clearance.`);
+  } catch (err) {
+    showNotice(err.message, true);
+  }
+});
 
 async function saveAndOpenModel(event) {
   event.preventDefault();
@@ -1549,6 +1633,7 @@ async function init() {
     const data = await getProject(slug);
     activeSlug = data.project.slug;
     projectMeta = data.project;
+    configureUpperClearanceControls();
     pages = data.pages.length ? data.pages : [{ schemaVersion: 1, id: uid(), pageNumber: 1, title: "Page 1", elements: [] }];
     sketchTitle.textContent = `2D Sketch — ${projectMeta.name}`;
     jobMeta.textContent = `Job: ${projectMeta.slug} | Units: ${projectMeta.units}`;

@@ -5,5 +5,10 @@
   "name": "test",
   "units": "in",
   "createdAt": "2026-12-30T16:32:38+00:00",
-  "updatedAt": "2027-01-02T03:46:07+00:00"
+  "updatedAt": "2027-01-02T05:21:13+00:00",
+  "baseToUpperClearance": {
+    "mode": "standard",
+    "standardInches": 18.0,
+    "customInches": null
+  }
 }

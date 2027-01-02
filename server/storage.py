@@ -51,13 +51,15 @@ class ProjectStore:
         width: float,
         height: float,
         depth: float,
+        upper_y_in: float = 0.0,
+        assembly_name: str = "",
         shared_faceframe_left: bool = False,
         shared_faceframe_right: bool = False,
     ) -> list[dict[str, Any]]:
         """Build a cabinet assembly using the standards in Cabinet.md."""
         prefix = f"Cabinet_{cabinet_number:02d}"
         is_base = cabinet_type in {"base_doors", "sink_base", "drawer_3", "drawer_4", "open_shelf"}
-        is_upper = cabinet_type in {"upper_wall", "tall_pantry"}
+        is_upper = cabinet_type == "upper_wall"
         assembly_height = height
         assembly_depth = 24.0 if is_base else (12.0 if cabinet_type == "upper_wall" else depth)
         panel_thickness = 0.75
@@ -70,10 +72,11 @@ class ProjectStore:
             parts.append({
                 "id": str(uuid.uuid4()),
                 "sourceElementId": source_element_id,
+                "assemblyName": assembly_name,
                 "name": name,
                 "type": part_type,
                 "x": round(px, 3),
-                "y": round(py, 3),
+                "y": round(py + (upper_y_in if is_upper else 0.0), 3),
                 "z": round(pz, 3),
                 "width": round(pw, 3),
                 "height": round(ph, 3),
@@ -195,38 +198,39 @@ class ProjectStore:
                 )
         else:
             carcass_y = 0.0
+            depth_offset = max(0.0, depth - assembly_depth) if is_upper else 0.0
             add_part(
-                f"{prefix}_Side_Left", "Cabinet Carcass", x, carcass_y, 0,
+                f"{prefix}_Side_Left", "Cabinet Carcass", x, carcass_y, depth_offset,
                 panel_thickness, assembly_height, assembly_depth, "Birch Plywood", "#e6cfa8",
                 "0.75-inch birch-ply cabinet side",
             )
             add_part(
-                f"{prefix}_Side_Right", "Cabinet Carcass", x + width - panel_thickness, carcass_y, 0,
+                f"{prefix}_Side_Right", "Cabinet Carcass", x + width - panel_thickness, carcass_y, depth_offset,
                 panel_thickness, assembly_height, assembly_depth, "Birch Plywood", "#e6cfa8",
                 "0.75-inch birch-ply cabinet side",
             )
             add_part(
-                f"{prefix}_Top", "Cabinet Carcass", x + panel_thickness, assembly_height - panel_thickness, 0,
+                f"{prefix}_Top", "Cabinet Carcass", x + panel_thickness, assembly_height - panel_thickness, depth_offset,
                 interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
                 "0.75-inch birch-ply cabinet top",
             )
             add_part(
-                f"{prefix}_Bottom", "Cabinet Carcass", x + panel_thickness, 0, 0,
+                f"{prefix}_Bottom", "Cabinet Carcass", x + panel_thickness, 0, depth_offset,
                 interior_width, panel_thickness, assembly_depth, "Birch Plywood", "#e6cfa8",
                 "0.75-inch birch-ply cabinet bottom",
             )
             add_part(
                 f"{prefix}_Back", "Back Panel", x + panel_thickness, panel_thickness,
-                assembly_depth - 0.25, interior_width, assembly_height - panel_thickness,
+                depth_offset + assembly_depth - 0.25, interior_width, assembly_height - panel_thickness,
                 0.25, "UV Finished Birch", "#f0eadb", "0.25-inch UV-finished birch back panel",
             )
             add_part(
-                f"{prefix}_Door_Left", "Door", x - 0.5, 0, -0.75,
+                f"{prefix}_Door_Left", "Door", x - 0.5, 0, depth_offset - 0.75,
                 width / 2 + 0.25, assembly_height, 0.75,
                 "Hard Maple", "#d9b382", "Full-overlay upper cabinet door",
             )
             add_part(
-                f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, 0, -0.75,
+                f"{prefix}_Door_Right", "Door", x + width / 2 - 0.25, 0, depth_offset - 0.75,
                 width / 2 + 0.75, assembly_height, 0.75,
                 "Hard Maple", "#d9b382", "Full-overlay upper cabinet door",
             )
@@ -285,6 +289,11 @@ class ProjectStore:
             "slug": slug,
             "name": clean_name,
             "units": units,
+            "baseToUpperClearance": {
+                "mode": "standard",
+                "standardInches": 18,
+                "customInches": None,
+            },
             "createdAt": now,
             "updatedAt": now,
         }
@@ -320,6 +329,16 @@ class ProjectStore:
             raise ValidationError("Default 3D cabinet depth must be greater than zero.")
         data = self.get_project(slug)
         px_to_in = 12.0 / 20.0  # 20 px = 1 ft = 12 in
+        clearance_setting = data["project"].get("baseToUpperClearance") or {}
+        clearance_mode = str(clearance_setting.get("mode") or "standard")
+        if clearance_mode == "custom":
+            try:
+                upper_clearance_in = float(clearance_setting.get("customInches"))
+            except (TypeError, ValueError):
+                upper_clearance_in = 18.0
+        else:
+            upper_clearance_in = float(clearance_setting.get("standardInches", 18))
+        upper_clearance_in = max(0.0, upper_clearance_in)
 
         rects: list[tuple[str, dict[str, Any]]] = []
         floor_lines: list[tuple[str, dict[str, Any]]] = []
@@ -385,6 +404,14 @@ class ProjectStore:
             for _, el in rects
             if el.get("role", "cabinet") == "cabinet" and has_base_cabinet(el)
         ]
+        base_top_in = max(
+            (
+                round(float(el.get("h", 0)) * px_to_in, 2) + 1.5
+                for el in base_cabinets
+            ),
+            default=36.0,
+        )
+        upper_bottom_y_in = base_top_in + upper_clearance_in
 
         for page_title, el in floor_lines:
             x1, x2 = float(el.get("x1", 0)), float(el.get("x2", 0))
@@ -592,6 +619,7 @@ class ProjectStore:
                 for section_index, (section, width_ratio) in enumerate(valid_sections):
                     section_width = round(w_in * width_ratio, 2)
                     cabinet_type = str(section.get("cabinetType") or el.get("cabinetType") or "base_doors")
+                    assembly_name = str(el.get("name") or "").strip()
                     parts.extend(
                         self._cabinet_parts(
                             source_element_id=str(el.get("id") or ""),
@@ -603,6 +631,8 @@ class ProjectStore:
                             width=section_width,
                             height=h_in,
                             depth=float(default_depth_in),
+                            upper_y_in=upper_bottom_y_in if cabinet_type == "upper_wall" else 0.0,
+                            assembly_name=assembly_name,
                             shared_faceframe_left=section_index > 0,
                             shared_faceframe_right=section_index < len(valid_sections) - 1,
                         )
@@ -721,6 +751,45 @@ class ProjectStore:
             else {"schemaVersion": SCHEMA_VERSION, "assemblies": [], "parts": [], "dimensions": []}
         )
         return {"project": meta, "pages": pages, "model": model}
+
+    def update_project(self, slug: str, settings: dict[str, Any]) -> dict[str, Any]:
+        """Update project-level modeling settings."""
+        job_dir = self._job_dir(slug)
+        meta_path = job_dir / "project.json"
+        if not meta_path.exists():
+            raise FileNotFoundError(f"Project not found: {slug}")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+
+        if "baseToUpperClearance" in settings:
+            raw_setting = settings["baseToUpperClearance"]
+            if not isinstance(raw_setting, dict):
+                raise ValidationError("Base-to-upper clearance must be an object.")
+            mode = str(raw_setting.get("mode") or "standard")
+            if mode not in ("standard", "custom"):
+                raise ValidationError("Base-to-upper clearance mode must be standard or custom.")
+            standard_inches = float(raw_setting.get("standardInches", 18))
+            if standard_inches < 0:
+                raise ValidationError("Standard base-to-upper clearance cannot be negative.")
+            custom_inches = raw_setting.get("customInches")
+            if mode == "custom":
+                try:
+                    custom_inches = float(custom_inches)
+                except (TypeError, ValueError):
+                    raise ValidationError("Custom base-to-upper clearance is required.")
+                if custom_inches < 0:
+                    raise ValidationError("Custom base-to-upper clearance cannot be negative.")
+            else:
+                custom_inches = None
+            meta["baseToUpperClearance"] = {
+                "mode": mode,
+                "standardInches": standard_inches,
+                "customInches": custom_inches,
+            }
+
+        meta["updatedAt"] = _utc_now()
+        self._write_json(meta_path, meta)
+        self._append_command(job_dir, {"type": "update_project", "settings": settings})
+        return self.get_project(slug)
 
     def save_sketches(self, slug: str, pages: list[dict[str, Any]], command_note: str = "save_sketches") -> dict[str, Any]:
         """Atomically validate and save sketch pages back to the project folder."""

@@ -219,7 +219,8 @@ function getTexture(kind) {
 }
 
 function getCabinetNumber(part) {
-  const match = part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
+  const match = part.name.match(/(?:^|_)Cabinet_(\d+)/i)
+    || part.name.match(/(?:Base|Upper)_Cabinet_(\d+)/i)
     || part.name.match(/(?:Base|Upper)_Faceframe_(\d+)/i)
     || part.name.match(/(?:Base|Upper)_Door_(\d+)/i)
     || part.name.match(/Slide_Mount_(\d+)/i)
@@ -229,37 +230,55 @@ function getCabinetNumber(part) {
   return part.name.match(/^Drawer_/i) ? Math.ceil(number / 3) : number;
 }
 
-function partLocation(part) {
+function partLocation(part, elementNames = {}) {
   const cabinetNumber = getCabinetNumber(part);
   const name = part.name.toLowerCase();
   const type = (part.type || "").toLowerCase();
   let root = "Cabinets";
-  let cabinet = cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Other";
-  let category = part.type || "Other";
-  if (name.includes("upper")) cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
-  else if (name.includes("base")) cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
-  else if (type === "countertop") { root = "Room"; cabinet = "Countertop"; }
-  else if (type === "toe kick" || type === "seam panel") { root = "Room"; cabinet = "Toe Kicks"; }
+  let cabinet = part.assemblyName || (cabinetNumber ? `Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Cabinet Parts");
+  let category = part.type || "General";
+  if (!part.assemblyName && name.includes("upper")) cabinet = cabinetNumber ? `Upper Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Upper Cabinets";
+  else if (!part.assemblyName && name.includes("base")) cabinet = cabinetNumber ? `Base Cabinet ${String(cabinetNumber).padStart(2, "0")}` : "Base Cabinets";
+  else if (type === "countertop") { root = "Cabinets"; cabinet = "Countertop"; }
+  else if (type === "toe kick" || type === "seam panel") { root = "Cabinets"; cabinet = "Toe Kicks"; }
   else if (type === "wall" || type === "floor") { root = "Room"; cabinet = "Room References"; }
   if (type === "drawer front" || type === "drawer box" || name.includes("drawer")) category = "Drawers";
   else if (type === "faceframe") category = "Faceframe";
-  else if (type === "back panel") category = "Back Panels";
   else if (type === "brace" || type === "slide mount") category = "Braces";
-  else if (type === "cabinet carcass") category = "Carcass";
+  else if (type === "cabinet carcass" || type === "back panel") category = "Carcass";
   else if (type === "door") category = "Doors";
-  return { root, cabinet, category };
+  const elementName = part.sourceElementId ? elementNames[part.sourceElementId] : "";
+  const group = root === "Cabinets" && elementName ? elementName : null;
+  return { root, group, cabinet, category };
 }
 
-function buildHierarchy(parts) {
+function buildHierarchy(parts, elementNames = {}) {
   const roots = {};
   for (const part of parts) {
-    const location = partLocation(part);
-    roots[location.root] ||= {};
-    roots[location.root][location.cabinet] ||= {};
-    roots[location.root][location.cabinet][location.category] ||= [];
-    roots[location.root][location.cabinet][location.category].push(part);
+    const location = partLocation(part, elementNames);
+    roots[location.root] ||= { groups: {}, cabinets: {} };
+    if (location.group) {
+      roots[location.root].groups[location.group] ||= {};
+      roots[location.root].groups[location.group][location.cabinet] ||= {};
+      roots[location.root].groups[location.group][location.cabinet][location.category] ||= [];
+      roots[location.root].groups[location.group][location.cabinet][location.category].push(part);
+    } else {
+      roots[location.root].cabinets[location.cabinet] ||= {};
+      roots[location.root].cabinets[location.cabinet][location.category] ||= [];
+      roots[location.root].cabinets[location.cabinet][location.category].push(part);
+    }
   }
   return roots;
+}
+
+function cabinetSortRank(name) {
+  if (name === "Countertop") return 0;
+  if (name === "Toe Kicks") return 1;
+  return 2;
+}
+
+function sortCabinetEntries(cabinets) {
+  return Object.entries(cabinets).sort(([a], [b]) => cabinetSortRank(a) - cabinetSortRank(b));
 }
 
 function EyeIcon({ hidden }) {
@@ -481,7 +500,7 @@ function ThreeViewport({ parts, hiddenIds, selectedId, onSelect, onReady, onView
 }
 
 function PartInspector({ part, onChange, onApply, onDelete }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   if (!part) return null;
   return (
     <details className="inspector-section" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -514,9 +533,22 @@ function PartInspector({ part, onChange, onApply, onDelete }) {
   );
 }
 
+function extractElementNames(pages) {
+  const map = {};
+  for (const page of pages || []) {
+    for (const el of page.elements || []) {
+      if (el?.id && el.name && String(el.name).trim()) {
+        map[el.id] = String(el.name).trim();
+      }
+    }
+  }
+  return map;
+}
+
 function App() {
   const [project, setProject] = useState(null);
   const [parts, setParts] = useState([]);
+  const [elementNames, setElementNames] = useState({});
   const [selectedId, setSelectedId] = useState(null);
   const [hiddenIds, setHiddenIds] = useState(() => new Set());
   const [collapsed, setCollapsed] = useState(() => new Set());
@@ -525,7 +557,7 @@ function App() {
   const [viewportApi, setViewportApi] = useState(null);
   const [draft, setDraft] = useState(null);
   const [activeView, setActiveView] = useState("iso");
-  const hierarchy = useMemo(() => buildHierarchy(parts), [parts]);
+  const hierarchy = useMemo(() => buildHierarchy(parts, elementNames), [parts, elementNames]);
   const handleViewChange = useCallback((view) => setActiveView(view), []);
 
   useEffect(() => {
@@ -537,6 +569,7 @@ function App() {
         if (!slug) throw new Error("No projects found.");
         const data = await apiGet(`/api/projects/${encodeURIComponent(slug)}`);
         setProject(data.project);
+        setElementNames(extractElementNames(data.pages));
         setParts(data.model?.parts || []);
         setSelectedId(data.model?.parts?.[0]?.id || null);
       } catch (error) {
@@ -552,15 +585,25 @@ function App() {
   }, [selectedId, parts]);
 
   useEffect(() => {
-    const categoryKeys = [];
-    for (const [rootName, cabinets] of Object.entries(hierarchy)) {
-      for (const [cabinetName, categories] of Object.entries(cabinets)) {
+    const allKeys = [];
+    for (const [rootName, rootNode] of Object.entries(hierarchy)) {
+      for (const [groupName, groupCabinets] of Object.entries(rootNode.groups)) {
+        allKeys.push(`group:${rootName}:${groupName}`);
+        for (const [cabinetName, categories] of Object.entries(groupCabinets)) {
+          allKeys.push(`cabinet:${rootName}:${groupName}:${cabinetName}`);
+          for (const categoryName of Object.keys(categories)) {
+            allKeys.push(`category:${rootName}:${groupName}:${cabinetName}:${categoryName}`);
+          }
+        }
+      }
+      for (const [cabinetName, categories] of Object.entries(rootNode.cabinets)) {
+        allKeys.push(`cabinet:${rootName}:${cabinetName}`);
         for (const categoryName of Object.keys(categories)) {
-          categoryKeys.push(`category:${rootName}:${cabinetName}:${categoryName}`);
+          allKeys.push(`category:${rootName}:${cabinetName}:${categoryName}`);
         }
       }
     }
-    setCollapsed((current) => new Set([...current, ...categoryKeys]));
+    setCollapsed((current) => new Set([...current, ...allKeys]));
   }, [hierarchy]);
 
   const selectedPart = parts.find((item) => item.id === selectedId);
@@ -691,24 +734,57 @@ function App() {
             <aside className="panel">
               <h2>Cabinet Parts</h2>
               <div className="part-tree">
-                {Object.entries(hierarchy).map(([rootName, cabinets]) => {
-                  const rootParts = Object.values(cabinets).flatMap((categories) => Object.values(categories).flat());
+                {Object.entries(hierarchy).map(([rootName, rootNode]) => {
+                  const groupPartsList = Object.values(rootNode.groups).flatMap((cabinets) =>
+                    Object.values(cabinets).flatMap((categories) => Object.values(categories).flat())
+                  );
+                  const directCabinetPartsList = Object.values(rootNode.cabinets).flatMap((categories) =>
+                    Object.values(categories).flat()
+                  );
+                  const rootParts = [...groupPartsList, ...directCabinetPartsList];
                   const rootKey = `root:${rootName}`;
                   return (
                     <div className="tree-root" key={rootName}>
                       {folderRows(rootName, rootParts, 0, rootKey, false)}
-                      {!collapsed.has(rootKey) && Object.entries(cabinets).map(([cabinetName, categories]) => {
-                        const cabinetParts = Object.values(categories).flat();
-                        const cabinetKey = `cabinet:${rootName}:${cabinetName}`;
-                        return (
-                          <div className="tree-cabinet" key={cabinetName}>
-                            {folderRows(cabinetName, cabinetParts, 1, cabinetKey, false)}
-                            {!collapsed.has(cabinetKey) && Object.entries(categories).map(([categoryName, categoryParts]) =>
-                              folderRows(categoryName, categoryParts, 2, `category:${rootName}:${cabinetName}:${categoryName}`)
-                            )}
-                          </div>
-                        );
-                      })}
+                      {!collapsed.has(rootKey) && (
+                        <>
+                          {Object.entries(rootNode.groups).map(([groupName, groupCabinets]) => {
+                            const groupParts = Object.values(groupCabinets).flatMap((categories) =>
+                              Object.values(categories).flat()
+                            );
+                            const groupKey = `group:${rootName}:${groupName}`;
+                            return (
+                              <div className="tree-group" key={groupName}>
+                                {folderRows(groupName, groupParts, 1, groupKey, false)}
+                                {!collapsed.has(groupKey) && sortCabinetEntries(groupCabinets).map(([cabinetName, categories]) => {
+                                  const cabinetParts = Object.values(categories).flat();
+                                  const cabinetKey = `cabinet:${rootName}:${groupName}:${cabinetName}`;
+                                  return (
+                                    <div className="tree-cabinet" key={cabinetName}>
+                                      {folderRows(cabinetName, cabinetParts, 2, cabinetKey, false)}
+                                      {!collapsed.has(cabinetKey) && Object.entries(categories).map(([categoryName, categoryParts]) =>
+                                        folderRows(categoryName, categoryParts, 3, `category:${rootName}:${groupName}:${cabinetName}:${categoryName}`)
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            );
+                          })}
+                          {sortCabinetEntries(rootNode.cabinets).map(([cabinetName, categories]) => {
+                            const cabinetParts = Object.values(categories).flat();
+                            const cabinetKey = `cabinet:${rootName}:${cabinetName}`;
+                            return (
+                              <div className="tree-cabinet" key={cabinetName}>
+                                {folderRows(cabinetName, cabinetParts, 1, cabinetKey, false)}
+                                {!collapsed.has(cabinetKey) && Object.entries(categories).map(([categoryName, categoryParts]) =>
+                                  folderRows(categoryName, categoryParts, 2, `category:${rootName}:${cabinetName}:${categoryName}`)
+                                )}
+                              </div>
+                            );
+                          })}
+                        </>
+                      )}
                     </div>
                   );
                 })}

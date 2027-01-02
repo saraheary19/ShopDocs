@@ -24,6 +24,17 @@ export async function getProject(slug) {
   return data;
 }
 
+export async function updateProject(slug, settings) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(slug)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Failed to update project");
+  return data;
+}
+
 export async function saveSketches(slug, pages, commandNote = "save_sketches") {
   const res = await fetch(`/api/projects/${encodeURIComponent(slug)}/sketches`, {
     method: "POST",

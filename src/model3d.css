@@ -162,14 +162,20 @@
   margin-left: 28px;
 }
 
+.tree-folder.level-3 {
+  margin-left: 42px;
+}
+
 .tree-folder.level-1 .tree-folder-header {
   background: #faf7f2;
 }
 
-.tree-folder.level-2 .tree-folder-header {
+.tree-folder.level-2 .tree-folder-header,
+.tree-folder.level-3 .tree-folder-header {
   background: #fff;
 }
 
+.tree-group,
 .tree-cabinet {
   margin-left: 14px;
 }

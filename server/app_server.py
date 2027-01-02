@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -74,6 +75,7 @@ class ShopAppHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        print(f"POST {path!r}", flush=True)
 
         try:
             body = self._read_json_body()
@@ -84,6 +86,14 @@ class ShopAppHandler(BaseHTTPRequestHandler):
                 )
                 self._send_json(HTTPStatus.CREATED, created)
                 return
+
+            if path.startswith("/api/projects/"):
+                slug = path[len("/api/projects/"):].strip("/")
+                print(f"DEBUG project POST path={path!r} slug={slug!r}", flush=True)
+                if slug and "/" not in slug:
+                    updated = self.store.update_project(slug=slug, settings=body)
+                    self._send_json(HTTPStatus.OK, updated)
+                    return
 
             if path.startswith("/api/projects/") and path.endswith("/sketches"):
                 slug = path[len("/api/projects/"):-len("/sketches")].strip("/")
@@ -121,8 +131,22 @@ class ShopAppHandler(BaseHTTPRequestHandler):
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
 
 
+class ShopAppServer(ThreadingHTTPServer):
+    """HTTP server that avoids silent port shadowing on Windows."""
+
+    allow_reuse_address = os.name != "nt"
+
+
 def run_server(host: str = "127.0.0.1", port: int = 8765) -> None:
-    server = ThreadingHTTPServer((host, port), ShopAppHandler)
+    try:
+        server = ShopAppServer((host, port), ShopAppHandler)
+    except OSError as exc:
+        print(
+            f"Could not bind http://{host}:{port} ({exc}). "
+            "Another process is already listening on that port; stop it and try again.",
+            flush=True,
+        )
+        raise SystemExit(1) from exc
     print(f"SketchUp Shop Documents running at http://{host}:{port}")
     try:
         server.serve_forever()
