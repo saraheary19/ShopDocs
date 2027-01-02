@@ -7,10 +7,10 @@
     {
       "id": "e8bbf01b-d6d1-48f7-bc6a-d1981251f2f5",
       "type": "rect",
-      "x": 186.22966777139285,
-      "y": 135,
+      "x": 187.20559488924889,
+      "y": 193,
       "w": 330,
-      "h": 120,
+      "h": 57.5,
       "cabinetSections": [
         {
           "id": "8ec94e0c-8b50-46c1-986b-9ccf56864658",
@@ -43,35 +43,37 @@
           "widthRatio": 0.2
         }
       ],
-      "cabinetType": "drawer_4"
+      "cabinetType": "drawer_4",
+      "useStandardHeight": true,
+      "heightLabel": "34.5 in",
+      "leftWall": {
+        "heightIn": 96
+      },
+      "rightWall": {
+        "heightIn": 96
+      }
     },
     {
-      "id": "8eb799c9-cd40-4230-b25c-f88d879ceea4",
-      "type": "line",
-      "x1": 186.22966777139285,
-      "y1": 255,
-      "x2": 186.22966777139288,
-      "y2": 19.969756403321412,
-      "role": "wall"
+      "id": "f319f6a2-a41d-4cf5-abe7-d57a19ab83c1",
+      "type": "note",
+      "x": 571.1125463910531,
+      "y": 194.60000610351562,
+      "text": "test",
+      "targetId": "e8bbf01b-d6d1-48f7-bc6a-d1981251f2f5",
+      "scope": "element",
+      "category": "reference",
+      "status": "draft"
     },
     {
-      "id": "3cdf4f83-c3db-410f-aa00-741d963f2394",
-      "type": "line",
-      "x1": 516.2296677713929,
-      "y1": 255,
-      "x2": 516.2296677713929,
-      "y2": 19.969756403321412,
-      "role": "wall",
-      "equalLengthOfId": "8eb799c9-cd40-4230-b25c-f88d879ceea4"
-    },
-    {
-      "id": "10382600-1c88-4011-9f2f-6a6ef92f51dd",
-      "type": "line",
-      "x1": 186.22966777139285,
-      "y1": 255,
-      "x2": 516.2296677713929,
-      "y2": 255,
-      "role": "floor"
+      "id": "de71b312-a237-46ff-979d-6bcd98cf45f4",
+      "type": "note",
+      "x": 560.3773480946368,
+      "y": 266.3249969482422,
+      "text": "birch plywood",
+      "targetId": "e8bbf01b-d6d1-48f7-bc6a-d1981251f2f5",
+      "scope": "element",
+      "category": "material",
+      "status": "reviewed"
     }
   ]
 }

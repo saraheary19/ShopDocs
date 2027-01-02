@@ -52,8 +52,6 @@
       <div class="toolbar" id="toolBar">
         <button class="btn active" data-tool="select" title="Select / Move (V)">Select / Move</button>
         <button class="btn" data-tool="line" title="Line (L)">Line</button>
-        <button class="btn" data-tool="wall" title="Draw Wall Reference (4 in)">Wall (4 in)</button>
-        <button class="btn" data-tool="floor" title="Draw Floor Reference (4 in)">Floor (4 in)</button>
         <button class="btn" data-tool="rect" title="Rectangle (R)">Rectangle</button>
         <button class="btn" data-tool="circle" title="Circle (C)">Circle</button>
         <button class="btn" data-tool="pen" title="Pen / Freehand (P)">Pen (Freehand)</button>
@@ -133,10 +131,42 @@
               </small>
             </div>
 
+            <div id="cabinetWallGroup" class="field" style="display:none;">
+              <label>Walls</label>
+              <div style="display:flex; gap:6px;">
+                <button id="btnToggleLeftWall" class="btn" type="button">Add Left Wall</button>
+                <button id="btnToggleRightWall" class="btn" type="button">Add Right Wall</button>
+              </div>
+              <small style="color:#6b7280; margin-top:4px;">
+                Walls are attached to this cabinet and default to 8 ft high.
+              </small>
+            </div>
+
             <div id="textGroup" class="field">
               <label id="textLabel">Text / Note Content</label>
               <textarea id="propText" class="input-wire" rows="3"></textarea>
-              <button id="btnApplyText" class="btn" type="button" style="margin-top:4px;">Update Text / Note</button>
+              <button id="btnApplyText" class="btn" type="button" style="margin-top:4px;">Save Text</button>
+            </div>
+
+            <div id="noteGroup" class="field" style="display:none;">
+              <div id="noteTargetSummary" class="wire-box" style="margin-bottom:8px;"></div>
+              <label for="propNoteCategory">Note Category</label>
+              <select id="propNoteCategory" class="input-wire">
+                <option value="reference">Reference</option>
+                <option value="material">Material</option>
+                <option value="dimension">Dimension</option>
+                <option value="construction">Construction</option>
+                <option value="hardware">Hardware</option>
+                <option value="finish">Finish</option>
+              </select>
+              <label style="margin-top:8px;">Attached To</label>
+              <input id="propNoteTarget" class="input-wire mono" type="text" readonly />
+              <label style="margin-top:8px;">Review Status</label>
+              <input id="propNoteStatus" class="input-wire" type="text" readonly />
+              <button id="btnReviewNote" class="btn primary" type="button" style="margin-top:6px;">Mark as Reviewed</button>
+              <small id="noteReviewHelp" style="color:#6b7280; margin-top:4px;">
+                Reviewed notes stay in the 2D sketch and are not applied to 3D until that workflow is explicitly enabled.
+              </small>
             </div>
           </div>
 

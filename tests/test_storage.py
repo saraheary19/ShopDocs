@@ -71,6 +71,28 @@ class TestProjectStore(unittest.TestCase):
         self.assertEqual(last_cmd["type"], "save_sketches")
         self.assertEqual(last_cmd["elementCount"], 5)
 
+    def test_save_attached_note_metadata(self) -> None:
+        created = self.store.create_project("Attached Note", units="in")
+        slug = created["project"]["slug"]
+        note = {
+            "type": "note",
+            "x": 40,
+            "y": 80,
+            "text": "Use 3/4 in Birch Ply",
+            "targetId": "cabinet-element-1",
+            "scope": "element",
+            "category": "material",
+            "status": "reviewed",
+        }
+
+        saved = self.store.save_sketches(slug, [{"title": "Elevation", "elements": [note]}])
+        saved_note = saved["pages"][0]["elements"][0]
+
+        self.assertEqual(saved_note["targetId"], "cabinet-element-1")
+        self.assertEqual(saved_note["scope"], "element")
+        self.assertEqual(saved_note["category"], "material")
+        self.assertEqual(saved_note["status"], "reviewed")
+
     def test_invalid_element_rejects_atomically_without_clobbering(self) -> None:
         created = self.store.create_project("Atomic Test", units="in")
         slug = created["project"]["slug"]
@@ -170,6 +192,111 @@ class TestProjectStore(unittest.TestCase):
         wall = next(part for part in generated["model"]["parts"] if part["type"] == "Wall")
         self.assertEqual(floor["height"], 4.0)
         self.assertEqual(wall["length"], 4.0)
+        self.assertEqual(wall["height"], 96.0)
+
+    def test_generate_3d_adds_default_floor_for_base_cabinets(self) -> None:
+        created = self.store.create_project("Default Floor", units="in")
+        slug = created["project"]["slug"]
+
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Elevation",
+                "elements": [
+                    {"type": "rect", "x": 20, "y": 142.5, "w": 60, "h": 57.5, "role": "cabinet"},
+                ],
+            }],
+        )
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        floors = [part for part in generated["model"]["parts"] if part["type"] == "Floor"]
+
+        self.assertEqual(len(floors), 1)
+        self.assertEqual(floors[0]["height"], 4.0)
+        self.assertEqual(floors[0]["x"], 12.0)
+        self.assertEqual(floors[0]["width"], 36.0)
+        self.assertEqual(floors[0]["z"], -24.0)
+        self.assertEqual(floors[0]["length"], 48.0)
+
+    def test_generate_3d_uses_walls_attached_to_base_cabinet(self) -> None:
+        created = self.store.create_project("Cabinet Walls", units="in")
+        slug = created["project"]["slug"]
+
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Elevation",
+                "elements": [{
+                    "type": "rect",
+                    "x": 20,
+                    "y": 142.5,
+                    "w": 60,
+                    "h": 57.5,
+                    "role": "cabinet",
+                    "cabinetType": "base_doors",
+                    "leftWall": {"heightIn": 96},
+                    "rightWall": {"heightIn": 96},
+                }],
+            }],
+        )
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        walls = [part for part in generated["model"]["parts"] if part["type"] == "Wall"]
+
+        self.assertEqual(len(walls), 2)
+        self.assertTrue(all(wall["height"] == 96.0 for wall in walls))
+        left_wall = min(walls, key=lambda wall: wall["x"])
+        right_wall = max(walls, key=lambda wall: wall["x"])
+        self.assertEqual(left_wall["x"] + left_wall["width"], 12.0)
+        self.assertEqual(right_wall["x"], 48.0)
+        self.assertTrue(all(wall["length"] == 24.0 for wall in walls))
+
+    def test_generate_3d_places_vertical_line_walls_outside_cabinet_run(self) -> None:
+        created = self.store.create_project("Wall Clearance", units="in")
+        slug = created["project"]["slug"]
+
+        self.store.save_sketches(
+            slug,
+            [{
+                "title": "Elevation",
+                "elements": [
+                    {"type": "rect", "x": 60, "y": 20, "w": 60, "h": 57.5, "role": "cabinet"},
+                    {"type": "line", "x1": 60, "y1": 20, "x2": 60, "y2": 77.5, "role": "wall"},
+                    {"type": "line", "x1": 120, "y1": 20, "x2": 120, "y2": 77.5, "role": "wall"},
+                ],
+            }],
+        )
+        generated = self.store.generate_3d_from_sketches(slug, default_depth_in=24.0)
+        walls = [part for part in generated["model"]["parts"] if part["type"] == "Wall"]
+        cabinet = next(part for part in generated["model"]["parts"] if part["type"] == "Cabinet Carcass")
+
+        self.assertEqual(len(walls), 2)
+        left_wall = min(walls, key=lambda part: part["x"])
+        right_wall = max(walls, key=lambda part: part["x"])
+        left_faceframe = next(
+            part
+            for part in generated["model"]["parts"]
+            if part["type"] == "Faceframe" and part["name"].endswith("_Faceframe_Left")
+        )
+        left_carcass = next(
+            part
+            for part in generated["model"]["parts"]
+            if part["type"] == "Cabinet Carcass" and part["name"].endswith("_Side_Left")
+        )
+        self.assertEqual(left_wall["x"] + left_wall["width"], left_carcass["x"])
+        self.assertLess(left_faceframe["x"], left_carcass["x"])
+        right_faceframe = next(
+            part
+            for part in generated["model"]["parts"]
+            if part["type"] == "Faceframe" and part["name"].endswith("_Faceframe_Right")
+        )
+        right_carcass = next(
+            part
+            for part in generated["model"]["parts"]
+            if part["type"] == "Cabinet Carcass" and part["name"].endswith("_Side_Right")
+        )
+        self.assertEqual(right_wall["x"], right_carcass["x"] + right_carcass["width"])
+        self.assertLess(right_faceframe["x"], right_wall["x"])
+        self.assertTrue(all(wall["length"] == 4.0 for wall in walls))
+        self.assertTrue(all(wall["z"] == -4.0 for wall in walls))
 
     def test_base_cabinet_doors_stay_within_carcass(self) -> None:
         created = self.store.create_project("Door Cabinet", units="in")

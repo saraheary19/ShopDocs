@@ -46,9 +46,18 @@ const propCabinetCount = document.getElementById("propCabinetCount");
 const btnDivideCabinetRun = document.getElementById("btnDivideCabinetRun");
 const cabinetSectionList = document.getElementById("cabinetSectionList");
 const btnApplyCabinetRun = document.getElementById("btnApplyCabinetRun");
+const cabinetWallGroup = document.getElementById("cabinetWallGroup");
+const btnToggleLeftWall = document.getElementById("btnToggleLeftWall");
+const btnToggleRightWall = document.getElementById("btnToggleRightWall");
 const textGroup = document.getElementById("textGroup");
 const propText = document.getElementById("propText");
 const btnApplyText = document.getElementById("btnApplyText");
+const noteGroup = document.getElementById("noteGroup");
+const propNoteCategory = document.getElementById("propNoteCategory");
+const propNoteTarget = document.getElementById("propNoteTarget");
+const propNoteStatus = document.getElementById("propNoteStatus");
+const btnReviewNote = document.getElementById("btnReviewNote");
+const noteTargetSummary = document.getElementById("noteTargetSummary");
 
 let activeSlug = null;
 let projectMeta = null;
@@ -70,6 +79,7 @@ let dragStart = null;
 let dragLast = null;
 let draftElement = null;
 let activeSnapGuide = null;
+let schematicDividerDrag = null;
 
 const GRID_SNAP_PX = 5;
 const POINT_SNAP_PX = 12;
@@ -94,6 +104,14 @@ const CABINET_LABELS = {
 
 const REFERENCE_THICKNESS_PX = (4 * 20) / 12;
 
+const BASE_CABINET_TYPES = new Set([
+  "base_doors",
+  "sink_base",
+  "drawer_3",
+  "drawer_4",
+  "open_shelf",
+]);
+
 const STANDARD_CABINET_HEIGHT_IN = {
   base_doors: 34.5,
   sink_base: 34.5,
@@ -112,6 +130,12 @@ function applyStandardCabinetHeight(el) {
   el.heightLabel = formatPxToDim(parsed.px, projectMeta?.units || "ft");
 }
 
+function isBaseCabinetElement(el) {
+  if (!el || el.type !== "rect" || (el.role || "cabinet") !== "cabinet") return false;
+  const sections = getCabinetSections(el);
+  return sections.some((section) => BASE_CABINET_TYPES.has(section.cabinetType || "base_doors"));
+}
+
 function getCabinetSections(el) {
   if (Array.isArray(el.cabinetSections) && el.cabinetSections.length > 0) return el.cabinetSections;
   return [{
@@ -120,6 +144,45 @@ function getCabinetSections(el) {
     widthLabel: el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft"),
     cabinetType: el.cabinetType || "base_doors",
   }];
+}
+
+function getCabinetDividerRatio(el, sectionIdx) {
+  const ratios = Array.isArray(el.cabinetDividerRatios) ? el.cabinetDividerRatios : [];
+  const ratio = Number(ratios[sectionIdx]);
+  return Number.isFinite(ratio) ? Math.max(0.15, Math.min(0.85, ratio)) : 0.5;
+}
+
+function setCabinetDividerRatio(el, sectionIdx, ratio) {
+  const ratios = Array.isArray(el.cabinetDividerRatios)
+    ? [...el.cabinetDividerRatios]
+    : [];
+  ratios[sectionIdx] = Math.max(0.15, Math.min(0.85, ratio));
+  el.cabinetDividerRatios = ratios;
+}
+
+function hitCabinetDivider(pt) {
+  const elements = currentPage().elements;
+  for (let i = elements.length - 1; i >= 0; i--) {
+    const el = elements[i];
+    if (el.type !== "rect" || (el.role || "cabinet") !== "cabinet") continue;
+    if (pt.y < el.y + 4 || pt.y > el.y + el.h - 4) continue;
+
+    let sectionX = el.x;
+    const sections = getCabinetSections(el);
+    for (let sectionIdx = 0; sectionIdx < sections.length; sectionIdx++) {
+      const section = sections[sectionIdx];
+      const sectionW = el.w * Math.max(0, Number(section.widthRatio) || 0);
+      const cabinetType = section.cabinetType || "base_doors";
+      if (cabinetType === "base_doors" || cabinetType === "tall_pantry" || cabinetType === "upper_wall") {
+        const dividerX = sectionX + sectionW * getCabinetDividerRatio(el, sectionIdx);
+        if (Math.abs(pt.x - dividerX) <= 8) {
+          return { el, sectionIdx, sectionX, sectionW };
+        }
+      }
+      sectionX += sectionW;
+    }
+  }
+  return null;
 }
 
 function getCabinetSectionOptions(selected) {
@@ -149,8 +212,9 @@ function drawCabinetSchematic(el) {
 
     if (cType === "base_doors" || cType === "tall_pantry" || cType === "upper_wall") {
       ctx.beginPath();
-      ctx.moveTo(sectionX + sectionW / 2, el.y + 4);
-      ctx.lineTo(sectionX + sectionW / 2, el.y + el.h - 4);
+      const dividerX = sectionX + sectionW * getCabinetDividerRatio(el, sectionIdx);
+      ctx.moveTo(dividerX, el.y + 4);
+      ctx.lineTo(dividerX, el.y + el.h - 4);
       ctx.stroke();
     } else if (cType === "sink_base") {
       const ffY = el.y + Math.min(18, el.h * 0.25);
@@ -206,6 +270,76 @@ function getNoteLayout(el) {
     w: Math.max(170, Math.ceil(maxLineW) + 18),
     h: 22 + lines.length * 16 + 8,
   };
+}
+
+function inferNoteCategory(text) {
+  const value = String(text || "").toLowerCase();
+  const categories = [
+    ["hardware", /\b(hinge|drawer slide|slide|handle|pull|fastener|screw|nail|dowel|biscuit|hardware)\b/],
+    ["finish", /\b(paint|stain|finish|edge band|edge-banding|veneer|clear coat)\b/],
+    ["dimension", /\b(width|height|depth|dimension|overhang|clearance|wide|tall|deep|inch|inches|feet|ft|mm|cm)\b/],
+    ["construction", /\b(cabinet box|face frame|back panel|toe kick|drawer|door|dovetail|dado|rabbet|joint|construction)\b/],
+    ["material", /\b(plywood|birch|maple|oak|poplar|pine|wood|lumber|solid stock|material)\b/],
+  ];
+  return categories.find(([, pattern]) => pattern.test(value))?.[0] || "reference";
+}
+
+function describeElement(el) {
+  if (!el) return "No attached element";
+  if (el.type === "rect") {
+    const role = el.role || "cabinet";
+    return role === "cabinet" ? "Cabinet rectangle" : `${role.charAt(0).toUpperCase()}${role.slice(1)} rectangle`;
+  }
+  if (el.type === "line") {
+    const role = el.role || "line";
+    return role === "line" ? "Line" : `${role.charAt(0).toUpperCase()}${role.slice(1)} reference line`;
+  }
+  if (el.type === "circle") return "Circle";
+  if (el.type === "pen") return "Freehand drawing";
+  if (el.type === "text") return "Text label";
+  if (el.type === "note") return "Note";
+  return el.type || "Element";
+}
+
+function findElementById(id) {
+  return currentPage()?.elements.find((item) => item.id === id) || null;
+}
+
+function drawNoteTargetConnector(note) {
+  const target = findElementById(note.targetId);
+  if (!target || target.id === note.id) return;
+
+  const noteLayout = getNoteLayout(note);
+  const noteBounds = {
+    minX: note.x,
+    minY: note.y - 16,
+    maxX: note.x + noteLayout.w,
+    maxY: note.y - 16 + noteLayout.h,
+  };
+  const targetBounds = getElementBounds(target);
+  const noteCenter = {
+    x: (noteBounds.minX + noteBounds.maxX) / 2,
+    y: (noteBounds.minY + noteBounds.maxY) / 2,
+  };
+  const targetCenter = {
+    x: (targetBounds.minX + targetBounds.maxX) / 2,
+    y: (targetBounds.minY + targetBounds.maxY) / 2,
+  };
+
+  ctx.save();
+  ctx.strokeStyle = "#9a6700";
+  ctx.fillStyle = "#9a6700";
+  ctx.lineWidth = 1.25;
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath();
+  ctx.moveTo(noteCenter.x, noteCenter.y);
+  ctx.lineTo(targetCenter.x, targetCenter.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(targetCenter.x, targetCenter.y, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function getElementBounds(el) {
@@ -576,6 +710,14 @@ function drawElement(el, isSelected) {
     ctx.fillRect(el.x, el.y, el.w, el.h);
     ctx.strokeRect(el.x, el.y, el.w, el.h);
 
+    if (role === "cabinet" && isBaseCabinetElement(el)) {
+      ctx.fillStyle = "rgba(124, 90, 60, 0.18)";
+      ctx.strokeStyle = "#7c5a3c";
+      ctx.lineWidth = 1;
+      ctx.fillRect(el.x, el.y + el.h, el.w, REFERENCE_THICKNESS_PX);
+      ctx.strokeRect(el.x, el.y + el.h, el.w, REFERENCE_THICKNESS_PX);
+    }
+
     const wLabel = el.widthLabel || formatPxToDim(el.w, projectMeta?.units || "ft");
     const hLabel = el.heightLabel || el.lengthLabel || formatPxToDim(el.h, projectMeta?.units || "ft");
     if (role === "cabinet") drawCabinetSchematic(el);
@@ -583,6 +725,27 @@ function drawElement(el, isSelected) {
       ctx.font = "600 12px ui-monospace, Consolas, monospace";
       ctx.fillStyle = "#b45309";
       ctx.fillText(`${wLabel} × ${hLabel}`, el.x + 6, el.y + 16);
+
+      const wallWidthPx = (4 * PX_PER_FT) / 12;
+      const wallHeightPx = 8 * PX_PER_FT;
+      const wallBottomPx = el.y + el.h;
+      const wallTopPx = wallBottomPx - wallHeightPx;
+      if (el.leftWall) {
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = wallWidthPx;
+        ctx.beginPath();
+        ctx.moveTo(el.x - wallWidthPx / 2, wallBottomPx);
+        ctx.lineTo(el.x - wallWidthPx / 2, wallTopPx);
+        ctx.stroke();
+      }
+      if (el.rightWall) {
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = wallWidthPx;
+        ctx.beginPath();
+        ctx.moveTo(el.x + el.w + wallWidthPx / 2, wallBottomPx);
+        ctx.lineTo(el.x + el.w + wallWidthPx / 2, wallTopPx);
+        ctx.stroke();
+      }
     }
   } else if (el.type === "circle") {
     ctx.beginPath();
@@ -602,6 +765,7 @@ function drawElement(el, isSelected) {
     ctx.font = "600 14px -apple-system, Segoe UI, sans-serif";
     ctx.fillText(el.text || "Text", el.x, el.y);
   } else if (el.type === "note") {
+    drawNoteTargetConnector(el);
     const layout = getNoteLayout(el);
     ctx.fillStyle = "#fffbeb";
     ctx.strokeStyle = isSelected ? "#b45309" : "#f59e0b";
@@ -716,11 +880,38 @@ function syncInspector() {
     cabinetRunGroup.style.display = "none";
   }
 
+  const isBaseCabinet = isBaseCabinetElement(el);
+  cabinetWallGroup.style.display = isBaseCabinet ? "flex" : "none";
+  if (isBaseCabinet) {
+    const hasLeftWall = Boolean(el.leftWall);
+    const hasRightWall = Boolean(el.rightWall);
+    btnToggleLeftWall.textContent = hasLeftWall ? "Remove Left Wall" : "Add Left Wall";
+    btnToggleRightWall.textContent = hasRightWall ? "Remove Right Wall" : "Add Right Wall";
+  }
+
   if (el.type === "text" || el.type === "note") {
     textGroup.style.display = "flex";
     propText.value = el.text || "";
+    document.getElementById("textLabel").textContent =
+      el.type === "note" ? "Note Text" : "Text Label";
   } else {
     textGroup.style.display = "none";
+  }
+
+  if (el.type === "note") {
+    noteGroup.style.display = "flex";
+    propNoteCategory.value = el.category || "reference";
+    const target = findElementById(el.targetId);
+    propNoteTarget.value = target
+      ? `${describeElement(target)} (${el.targetId.slice(0, 8)})`
+      : "Page-level / no element";
+    propNoteStatus.value = el.status || "draft";
+    noteTargetSummary.textContent = el.targetId
+      ? `Attached to ${describeElement(target)}. The dotted line identifies that target on the page.`
+      : "Page-level note with no element attachment.";
+    btnReviewNote.disabled = el.status === "reviewed";
+  } else {
+    noteGroup.style.display = "none";
   }
 }
 
@@ -761,6 +952,17 @@ chkEqualLength.addEventListener("change", () => {
 canvas.addEventListener("mousedown", (e) => {
   let pt = getCanvasPoint(e);
   if (activeTool === "select") {
+    const dividerHit = hitCabinetDivider(pt);
+    if (dividerHit) {
+      pushUndoSnapshot();
+      selectedIds = new Set([dividerHit.el.id]);
+      schematicDividerDrag = dividerHit;
+      isDrawing = true;
+      dragLast = pt;
+      renderAll();
+      return;
+    }
+
     const hit = hitTest(pt);
     if (hit) {
       if (e.shiftKey) {
@@ -799,15 +1001,40 @@ canvas.addEventListener("mousedown", (e) => {
     return;
   }
 
-  if (activeTool === "text" || activeTool === "note") {
-    const promptMsg = activeTool === "note" ? "Enter design note:" : "Enter text label:";
-    const content = window.prompt(promptMsg, activeTool === "note" ? "Use 3/4 in Birch Ply" : "Base Cabinet");
+  if (activeTool === "text") {
+    const content = window.prompt("Enter text label:", "Base Cabinet");
     if (!content) return;
     pushUndoSnapshot();
-    const el = { id: uid(), type: activeTool, x: pt.x, y: pt.y, text: content.trim() };
+    const el = { id: uid(), type: "text", x: pt.x, y: pt.y, text: content.trim() };
     currentPage().elements.push(el);
     selectedIds = new Set([el.id]);
     renderAll();
+    return;
+  }
+
+  if (activeTool === "note") {
+    const selected = getSingleSelected();
+    const target = selected && selected.type !== "note" ? selected : null;
+    pushUndoSnapshot();
+    const el = {
+      id: uid(),
+      type: "note",
+      x: pt.x,
+      y: pt.y,
+      text: "",
+      targetId: target?.id || null,
+      scope: target ? "element" : "page",
+      category: "reference",
+      status: "draft",
+    };
+    currentPage().elements.push(el);
+    selectedIds = new Set([el.id]);
+    activeTool = "select";
+    toolBar.querySelectorAll("[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === "select"));
+    renderAll();
+    propText.focus();
+    propText.select();
+    showNotice("Note created. Enter its text and category in the inspector, then mark it reviewed.");
     return;
   }
 
@@ -815,9 +1042,8 @@ canvas.addEventListener("mousedown", (e) => {
   isDrawing = true;
   pt = snapPoint(pt);
   dragStart = pt;
-  if (activeTool === "line" || activeTool === "wall" || activeTool === "floor") {
+  if (activeTool === "line") {
     draftElement = { id: uid(), type: "line", x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y };
-    if (activeTool === "wall" || activeTool === "floor") draftElement.role = activeTool;
   } else if (activeTool === "rect") {
     draftElement = { id: uid(), type: "rect", x: pt.x, y: pt.y, w: 0, h: 0 };
   } else if (activeTool === "circle") {
@@ -830,6 +1056,13 @@ canvas.addEventListener("mousedown", (e) => {
 canvas.addEventListener("mousemove", (e) => {
   if (!isDrawing) return;
   let pt = getCanvasPoint(e);
+
+  if (schematicDividerDrag) {
+    const ratio = (pt.x - schematicDividerDrag.sectionX) / schematicDividerDrag.sectionW;
+    setCabinetDividerRatio(schematicDividerDrag.el, schematicDividerDrag.sectionIdx, ratio);
+    renderCanvas();
+    return;
+  }
 
   if (activeTool === "select" && isMarquee && dragStart) {
     marqueeRect = {
@@ -881,6 +1114,7 @@ window.addEventListener("mouseup", () => {
   if (!isDrawing) return;
   isDrawing = false;
   dragLast = null;
+  schematicDividerDrag = null;
 
   if (isMarquee) {
     isMarquee = false;
@@ -977,11 +1211,69 @@ chkStandardHeight.addEventListener("change", () => {
   renderAll();
 });
 
+function toggleCabinetWall(side) {
+  const el = getSingleSelected();
+  if (!el || !isBaseCabinetElement(el)) return;
+  pushUndoSnapshot();
+  const prop = side === "left"
+    ? "leftWall"
+    : side === "right"
+    ? "rightWall"
+    : null;
+  if (!prop) return;
+  if (el[prop]) {
+    delete el[prop];
+    showNotice(`${side === "left" ? "Left" : "Right"} wall removed from the cabinet.`);
+  } else {
+    el[prop] = { heightIn: 96 };
+    showNotice(`${side === "left" ? "Left" : "Right"} wall added at 8 ft.`);
+  }
+  renderAll();
+}
+
+btnToggleLeftWall.addEventListener("click", () => {
+  toggleCabinetWall("left");
+});
+btnToggleRightWall.addEventListener("click", () => {
+  toggleCabinetWall("right");
+});
+
 btnApplyText.addEventListener("click", () => {
   const el = getSingleSelected();
   if (!el) return;
   pushUndoSnapshot();
   el.text = propText.value;
+  if (el.type === "note") {
+    const guessedCategory = inferNoteCategory(el.text);
+    el.category = guessedCategory;
+    el.status = "draft";
+    propNoteCategory.value = guessedCategory;
+    showNotice(`Note category guessed as ${guessedCategory}. You can change it in the inspector.`);
+  }
+  renderAll();
+});
+
+propText.addEventListener("input", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "note") return;
+  propNoteCategory.value = inferNoteCategory(propText.value);
+});
+
+propNoteCategory.addEventListener("change", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "note") return;
+  pushUndoSnapshot();
+  el.category = propNoteCategory.value;
+  el.status = "draft";
+  renderAll();
+});
+
+btnReviewNote.addEventListener("click", () => {
+  const el = getSingleSelected();
+  if (!el || el.type !== "note" || el.status === "reviewed") return;
+  pushUndoSnapshot();
+  el.status = "reviewed";
+  showNotice("Note marked as reviewed. It remains a 2D sketch note until you explicitly choose to apply notes to 3D.");
   renderAll();
 });
 

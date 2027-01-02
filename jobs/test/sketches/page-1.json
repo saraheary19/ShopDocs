@@ -13,7 +13,33 @@
       "h": 50,
       "cabinetType": "upper_wall",
       "useStandardHeight": true,
-      "heightLabel": "30.0 in"
+      "heightLabel": "30.0 in",
+      "cabinetSections": [
+        {
+          "id": "7c793766-ef48-4cb7-8da5-52309f063832",
+          "widthLabel": "60.0 in",
+          "cabinetType": "upper_wall",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "1cc157fe-7939-47be-a3d9-5c2c8c737fd3",
+          "widthLabel": "60.0 in",
+          "cabinetType": "upper_wall",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "ee7c9b5a-ad42-45c5-8f8e-895b8df9b6d0",
+          "widthLabel": "60.0 in",
+          "cabinetType": "upper_wall",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "b0ee72ca-ae38-4b72-8511-b6b3800142c6",
+          "widthLabel": "60.0 in",
+          "cabinetType": "upper_wall",
+          "widthRatio": 0.25
+        }
+      ]
     },
     {
       "id": "0744a444-17f6-4c36-bca8-b8d3c09571da",
@@ -23,7 +49,40 @@
       "w": 400,
       "h": 57.5,
       "useStandardHeight": true,
-      "heightLabel": "34.5 in"
+      "heightLabel": "34.5 in",
+      "cabinetSections": [
+        {
+          "id": "8cedbc0b-1cc1-4094-ab08-2a6fc102cde1",
+          "widthLabel": "60.0 in",
+          "cabinetType": "base_doors",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "28485665-44f1-4e24-908a-1fc22ed1f08b",
+          "widthLabel": "60.0 in",
+          "cabinetType": "base_doors",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "7757beef-f51c-48ce-b286-3b3b324d9a92",
+          "widthLabel": "60.0 in",
+          "cabinetType": "base_doors",
+          "widthRatio": 0.25
+        },
+        {
+          "id": "8ae09058-68b6-44a8-a9ba-567554b78d56",
+          "widthLabel": "60.0 in",
+          "cabinetType": "base_doors",
+          "widthRatio": 0.25
+        }
+      ],
+      "cabinetType": "base_doors",
+      "leftWall": {
+        "heightIn": 96
+      },
+      "rightWall": {
+        "heightIn": 96
+      }
     },
     {
       "id": "409be61a-08f9-4c9a-acc0-6571ccb81a87",
@@ -34,31 +93,37 @@
       "y2": 140
     },
     {
-      "id": "0dcc2eda-dfcf-40df-b74e-a9ce3728d9c2",
-      "type": "rect",
-      "x": 95,
-      "y": 40,
-      "w": 25,
-      "h": 157.5,
-      "role": "wall"
+      "id": "e14be47d-dd80-493a-9104-796bd766f848",
+      "type": "note",
+      "x": 540.8588057375164,
+      "y": 57.32499694824219,
+      "text": "Brass handles on upper cabinets",
+      "targetId": "f1782150-1a1b-4c6a-a201-1794371749ed",
+      "scope": "element",
+      "category": "hardware",
+      "status": "reviewed"
     },
     {
-      "id": "763fccc2-ece3-4da2-a14d-d62f36f94d88",
-      "type": "rect",
-      "x": 520,
-      "y": 40,
-      "w": 20,
-      "h": 157.5,
-      "role": "wall"
+      "id": "55fd0aad-81f1-4e3e-8c43-dae74d3810b3",
+      "type": "note",
+      "x": 550.6180769160767,
+      "y": 165.3249969482422,
+      "text": "Make it with white rift sawn oak fronts. ",
+      "targetId": "0744a444-17f6-4c36-bca8-b8d3c09571da",
+      "scope": "element",
+      "category": "material",
+      "status": "reviewed"
     },
     {
-      "id": "f7a6770b-02e4-4476-bd72-016063e1966a",
-      "type": "rect",
-      "x": 95,
-      "y": 197.5,
-      "w": 445,
-      "h": 22.5,
-      "role": "floor"
+      "id": "1653e9e0-f70e-4f72-88d2-b62e073b7658",
+      "type": "note",
+      "x": 549.6421497982207,
+      "y": 219.60000610351562,
+      "text": "Carcasses made out of 0.75\" birch plywood. ",
+      "targetId": "0744a444-17f6-4c36-bca8-b8d3c09571da",
+      "scope": "element",
+      "category": "material",
+      "status": "reviewed"
     }
   ]
 }

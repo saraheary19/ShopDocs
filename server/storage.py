@@ -338,6 +338,15 @@ class ProjectStore:
                     elif role == "wall":
                         wall_lines.append((title, el))
 
+        cabinet_x_ranges = [
+            (
+                float(el.get("x", 0)),
+                float(el.get("x", 0)) + float(el.get("w", 0)),
+            )
+            for _, el in rects
+            if el.get("role", "cabinet") == "cabinet"
+        ]
+
         # Determine floor baseline Y in 2D canvas coordinates
         floor_y_candidates = [
             max(float(el.get("y1", 0)), float(el.get("y2", 0))) for _, el in floor_lines
@@ -354,6 +363,29 @@ class ProjectStore:
         floor_idx = 1
         room_reference_thickness_in = 4.0
 
+        base_cabinet_types = {
+            "base_doors",
+            "sink_base",
+            "drawer_3",
+            "drawer_4",
+            "open_shelf",
+        }
+
+        def has_base_cabinet(el: dict[str, Any]) -> bool:
+            cabinet_sections = el.get("cabinetSections")
+            if isinstance(cabinet_sections, list) and cabinet_sections:
+                return any(
+                    section.get("cabinetType", "base_doors") in base_cabinet_types
+                    for section in cabinet_sections
+                )
+            return el.get("cabinetType", "base_doors") in base_cabinet_types
+
+        base_cabinets = [
+            el
+            for _, el in rects
+            if el.get("role", "cabinet") == "cabinet" and has_base_cabinet(el)
+        ]
+
         for page_title, el in floor_lines:
             x1, x2 = float(el.get("x1", 0)), float(el.get("x2", 0))
             y1, y2 = float(el.get("y1", 0)), float(el.get("y2", 0))
@@ -368,13 +400,38 @@ class ProjectStore:
                     "type": "Floor",
                     "x": x_in,
                     "y": y_in,
-                    "z": -4.0,
+                    "z": -float(default_depth_in),
                     "width": w_in,
-                    "length": max(60.0, float(default_depth_in) * 2.5),
+                    "length": float(default_depth_in) * 2,
                     "height": room_reference_thickness_in,
                     "material": "Room Surface",
                     "color": "#d6c7b2",
                     "notes": f"Floor reference from {page_title}",
+                }
+            )
+            floor_idx += 1
+
+        if not floor_lines and base_cabinets:
+            cabinet_left = min(float(el.get("x", 0)) for el in base_cabinets)
+            cabinet_right = max(
+                float(el.get("x", 0)) + float(el.get("w", 0))
+                for el in base_cabinets
+            )
+            parts.append(
+                {
+                    "id": str(uuid.uuid4()),
+                    "sourceElementId": base_cabinets[0].get("id"),
+                    "name": f"Floor_{floor_idx:02d}",
+                    "type": "Floor",
+                    "x": round(cabinet_left * px_to_in, 2),
+                    "y": -room_reference_thickness_in,
+                    "z": -float(default_depth_in),
+                    "width": round(max(12.0, cabinet_right - cabinet_left) * px_to_in, 2),
+                    "length": float(default_depth_in) * 2,
+                    "height": room_reference_thickness_in,
+                    "material": "Room Surface",
+                    "color": "#d6c7b2",
+                    "notes": "Default floor for base cabinets",
                 }
             )
             floor_idx += 1
@@ -388,11 +445,19 @@ class ProjectStore:
             # Vertical wall line -> side wall spanning depth with line height
             is_vertical = abs(y2 - y1) > abs(x2 - x1)
             w_in = 4.0 if is_vertical else max(12.0, dx_in)
-            h_in = max(24.0, dy_in) if is_vertical else 96.0
-            l_in = max(48.0, float(default_depth_in) + 8.0) if is_vertical else 4.0
+            h_in = 96.0
+            l_in = 4.0
             x_in = round(min(x1, x2) * px_to_in, 2)
+            if is_vertical and cabinet_x_ranges:
+                wall_x = min(x1, x2)
+                cabinet_left = min(left for left, _ in cabinet_x_ranges)
+                cabinet_right = max(right for _, right in cabinet_x_ranges)
+                if wall_x <= cabinet_left:
+                    x_in = round(wall_x * px_to_in - w_in, 2)
+                elif wall_x >= cabinet_right:
+                    x_in = round(cabinet_right * px_to_in, 2)
             y_in = round((baseline_y - max(y1, y2)) * px_to_in, 2)
-            z_in = 0.0 if is_vertical else -4.0
+            z_in = -4.0
             parts.append(
                 {
                     "id": str(uuid.uuid4()),
@@ -411,6 +476,55 @@ class ProjectStore:
                 }
             )
             wall_idx += 1
+
+        for page_title, el in rects:
+            if el.get("role", "cabinet") != "cabinet":
+                continue
+            cabinet_sections = el.get("cabinetSections")
+            if isinstance(cabinet_sections, list) and cabinet_sections:
+                is_base_cabinet = any(
+                    section.get("cabinetType", "base_doors") in base_cabinet_types
+                    for section in cabinet_sections
+                )
+            else:
+                is_base_cabinet = el.get("cabinetType", "base_doors") in base_cabinet_types
+            if not is_base_cabinet:
+                continue
+
+            cabinet_x_in = round(float(el.get("x", 0)) * px_to_in, 2)
+            cabinet_w_in = round(float(el.get("w", 0)) * px_to_in, 2)
+            cabinet_y_in = round(
+                (baseline_y - (float(el.get("y", 0)) + float(el.get("h", 0)))) * px_to_in,
+                2,
+            )
+            for side in ("left", "right"):
+                wall_config = el.get(f"{side}Wall")
+                if not wall_config:
+                    continue
+                height_in = round(float(wall_config.get("heightIn", 96)), 2)
+                wall_x_in = (
+                    cabinet_x_in - room_reference_thickness_in
+                    if side == "left"
+                    else cabinet_x_in + cabinet_w_in
+                )
+                parts.append(
+                    {
+                        "id": str(uuid.uuid4()),
+                        "sourceElementId": el.get("id"),
+                        "name": f"Wall_{wall_idx:02d}",
+                        "type": "Wall",
+                        "x": wall_x_in,
+                        "y": cabinet_y_in,
+                        "z": -4.0,
+                        "width": room_reference_thickness_in,
+                        "length": float(default_depth_in),
+                        "height": height_in,
+                        "material": "Room Surface",
+                        "color": "#cbd5e1",
+                        "notes": f"{side.capitalize()} wall attached to cabinet from {page_title}",
+                    }
+                )
+                wall_idx += 1
 
         for page_title, el in rects:
             role = el.get("role", "cabinet")
